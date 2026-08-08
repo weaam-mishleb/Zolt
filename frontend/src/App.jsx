@@ -197,11 +197,20 @@ export default function App() {
             </div>
           )}
 
-          {!comparison && !comparing && !compareError && basket.length === 0 && (
+          {/* Discovery stays up for the WHOLE browsing session — it is only
+              replaced once there is a comparison to show. It was previously gated
+              on an empty basket, so adding the first product made the shelves
+              vanish under the tap that added it, which is exactly when a shopper
+              wants to keep picking. */}
+          {!comparison && !comparing && !compareError && (
             <DiscoveryView onAdd={addProduct} />
           )}
 
-          {!comparison && !comparing && !compareError && basket.length > 0 && (
+          {/* The resting panel now appears only for the one state discovery
+              cannot speak to: a full basket with no city chosen. With products
+              on screen, "הסל שלכם ריק" and "start by searching" are both
+              answered by the shelves above. */}
+          {!comparison && !comparing && !compareError && basket.length > 0 && !city && (
             <div className="relative mt-10 overflow-hidden rounded-3xl border border-slate-200/60 bg-white/70 p-12 text-center shadow-lg shadow-slate-900/5 backdrop-blur-xl">
               {/* A soft dot grid and a bloom behind the illustration. The dashed
                   border read as "form field with nothing in it"; this reads as a
@@ -221,20 +230,13 @@ export default function App() {
                 className="pointer-events-none absolute left-1/2 top-8 h-40 w-40 -translate-x-1/2 rounded-full bg-emerald-300/25 blur-3xl"
               />
               <div className="relative">
-                <EmptyStateArt stage={basket.length === 0 ? 'search' : city ? 'ready' : 'city'} />
-                <h3 className="mt-6 text-lg font-black tracking-tight text-slate-800">
-                  {basket.length === 0
-                    ? 'הסל שלכם ריק'
-                    : city
-                      ? 'הסל מוכן להשוואה'
-                      : 'כמעט שם'}
-                </h3>
+                {/* One state only now — the guard above renders this solely when
+                    the basket has items and no city is chosen. The other two
+                    branches this used to carry are answered by the shelves. */}
+                <EmptyStateArt stage="city" />
+                <h3 className="mt-6 text-lg font-black tracking-tight text-slate-800">כמעט שם</h3>
                 <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500">
-                  {basket.length === 0
-                    ? 'התחילו בהקלדת שם מוצר בתיבת החיפוש, ואנחנו נמצא אותו בכל הרשתות.'
-                    : city
-                      ? 'לחצו "השוו מחירים" ונחשב את הסל בכל סניף בעיר שבחרתם.'
-                      : 'בחרו עיר בסל כדי שנדע אילו סניפים להשוות עבורכם.'}
+                  בחרו עיר בסל כדי שנדע אילו סניפים להשוות עבורכם.
                 </p>
               </div>
             </div>
