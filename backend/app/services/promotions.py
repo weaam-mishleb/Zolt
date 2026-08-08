@@ -28,6 +28,11 @@ _SELECT_CANONICAL = text(
     "SELECT m.product_id, m.canonical_id FROM product_map m WHERE m.product_id IN :pids"
 ).bindparams(bindparam("pids", expanding=True))
 
+# The largest bundle a real shop runs. Legitimate multi-buys are 2, 3, 4, 6, 12 —
+# a case of 24 is already unusual — so 50 is generous and still rejects the
+# garbage by three orders of magnitude.
+MAX_PLAUSIBLE_MIN_QTY = 50
+
 _SELECT_ACTIVE = text(
     """
     SELECT p.id, p.store_id, p.reward_kind, p.min_qty, p.max_qty,
@@ -51,6 +56,14 @@ _SELECT_ACTIVE = text(
            OR p.discount_rate IS NULL OR p.discount_rate < 1)
       AND (p.reward_kind NOT IN ('FIXED_PRICE', 'BUNDLE_PRICE')
            OR p.discounted_price IS NULL OR p.discounted_price > 0)
+      -- Retailers put weights, barcodes and basket thresholds in min_qty. One
+      -- live example: '5בום חודש יולי 100- שח פריטי אוסם' arrives as
+      -- BUNDLE_PRICE with min_qty=10000 and discounted_price=100 — a
+      -- spend-₪100-on-Osem offer wearing a bundle's clothes. The UI rendered it
+      -- as "10000 ב-₪100 · עוד 9999", which is not a discount anyone can reach.
+      -- Filtered rather than capped: capping 10000 to 50 would invent an offer
+      -- the shop never made, and we have no idea what the real threshold is.
+      AND p.min_qty <= :max_min_qty
     """
 ).bindparams(bindparam("stores", expanding=True), bindparam("canon", expanding=True))
 
@@ -154,7 +167,13 @@ def load_active_promotions(
         return {}
 
     rows = db.execute(
-        _SELECT_ACTIVE, {"stores": store_ids, "canon": canonical_ids, "now": now}
+        _SELECT_ACTIVE,
+        {
+            "stores": store_ids,
+            "canon": canonical_ids,
+            "now": now,
+            "max_min_qty": MAX_PLAUSIBLE_MIN_QTY,
+        },
     ).mappings().all()
 
     # A promotion spans several items, so rows are folded back into one object.

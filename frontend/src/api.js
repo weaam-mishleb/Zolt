@@ -29,6 +29,10 @@ export function getDiscovery(perCategory = 12) {
   return http(`/discovery?per_category=${perCategory}`)
 }
 
+export function getCategory(slug, limit = 50) {
+  return http(`/discovery/${encodeURIComponent(slug)}?limit=${limit}`)
+}
+
 export function getCities() {
   return http('/stores/cities')
 }

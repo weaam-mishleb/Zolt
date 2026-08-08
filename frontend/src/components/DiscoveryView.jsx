@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { getDiscovery } from '../api'
 import CategoryCarousel from './CategoryCarousel.jsx'
+import CategoryModal from './CategoryModal.jsx'
 
 /**
  * The eight discovery shelves.
@@ -38,6 +39,7 @@ const ICONS = {
 
 export default function DiscoveryView({ onAdd }) {
   const [categories, setCategories] = useState(null)
+  const [expanded, setExpanded] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -81,8 +83,17 @@ export default function DiscoveryView({ onAdd }) {
           icon={ICONS[c.slug]}
           products={c.products}
           onAdd={onAdd}
+          onShowMore={() => setExpanded(c)}
         />
       ))}
+      {expanded && (
+        <CategoryModal
+          slug={expanded.slug}
+          title={expanded.title}
+          onAdd={onAdd}
+          onClose={() => setExpanded(null)}
+        />
+      )}
     </div>
   )
 }

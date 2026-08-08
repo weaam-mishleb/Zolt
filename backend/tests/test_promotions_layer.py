@@ -509,3 +509,30 @@ def test_a_different_quantity_tier_is_still_shown():
     )
     alt = store["items"][0]["alternative_promotion"]
     assert alt is not None and alt["min_qty"] == 3.0 and alt["discounted_price"] == 17.0
+
+
+# ── absurd min_qty ──────────────────────────────────────────────────────────
+def test_implausible_min_qty_is_filtered_not_capped():
+    """Retailers put weights, barcodes and basket thresholds in min_qty. Live
+    example: '5בום חודש יולי 100- שח פריטי אוסם' arrives as BUNDLE_PRICE with
+    min_qty=10000 and discounted_price=100 — a spend-₪100 offer wearing a bundle's
+    clothes — and the UI rendered "10000 ב-₪100 · עוד 9999".
+
+    Filtered, never capped: rewriting 10000 to 50 would invent an offer the shop
+    never made, and nothing tells us what the real threshold was.
+    """
+    from backend.app.services.promotions import MAX_PLAUSIBLE_MIN_QTY, _SELECT_ACTIVE
+
+    assert MAX_PLAUSIBLE_MIN_QTY == 50
+    # the guard lives in the one query every promotion enters through
+    assert "p.min_qty <= :max_min_qty" in str(_SELECT_ACTIVE)
+
+
+@pytest.mark.parametrize("min_qty, kept", [(1, True), (3, True), (12, True), (50, True), (51, False), (10000, False)])
+def test_the_threshold_admits_real_bundles_and_rejects_the_rest(min_qty, kept):
+    """2, 3, 4, 6 and 12 are the multi-buys a shop actually runs; a case of 24 is
+    already unusual. 50 is generous and still rejects the garbage by three orders
+    of magnitude."""
+    from backend.app.services.promotions import MAX_PLAUSIBLE_MIN_QTY
+
+    assert (min_qty <= MAX_PLAUSIBLE_MIN_QTY) is kept
