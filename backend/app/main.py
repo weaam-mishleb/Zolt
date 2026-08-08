@@ -12,7 +12,7 @@ from sqlalchemy import text
 from . import scheduler
 from .config import settings
 from .db import engine
-from .routers import admin, basket, products, stores
+from .routers import discovery, admin, basket, products, stores
 
 
 @asynccontextmanager
@@ -43,6 +43,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(discovery.router)
 app.include_router(products.router)
 app.include_router(stores.router)
 app.include_router(basket.router)

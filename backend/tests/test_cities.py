@@ -311,3 +311,54 @@ def test_every_display_name_matches_a_configured_chain_name():
     allowed = {"פז-yellow", "משנת יוסף"}
     unknown = {v for v in CHAIN_DISPLAY_NAMES.values() if v not in configured} - allowed
     assert not unknown, f"display names with no matching chain: {unknown}"
+
+
+# ── discovery taxonomy ──────────────────────────────────────────────────────
+# Every case here is a real misclassification that reached the API before it was
+# fixed. The taxonomy is keyword matching over supplier free text, so the bugs are
+# always the same two shapes: a substring matching inside an unrelated word, and a
+# snack named after the flavour it imitates.
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        # substring collisions — the reason every term is \b-anchored at the start
+        ("נוטלה ביסקוויט בשקית", "snacks"),      # נוטלה contains טלה (lamb)
+        ("ממרח נוטלה 400 גרם", "snacks"),
+        ("דגני בוקר קורנפלקס", "pantry"),        # דגני starts with דג (fish)
+        ("דג סלמון טרי", "butchery"),            # ...but real fish must still match
+        ("פילה דג בקלה", "butchery"),
+        # flavour words — the reason snacks are ranked above dairy/pantry
+        ("תפוצ׳יפס שמנת ובצל - 50 גרם", "snacks"),   # שמנת (cream)
+        ("צ׳יטוס פאפס גבינה - 55 גרם", "snacks"),    # גבינה (cheese)
+        ("פרה קראנצ קקאו", "snacks"),                # קקאו (cocoa)
+        # health outranks what it imitates
+        ("משקה שקדים אלטרנטיב 1 ליטר", "health"),
+        ("חלב נטול לקטוז 2% יטבתה", "health"),
+        ("נקניקיות טבעוניות", "health"),
+        # frozen outranks the food it is made of
+        ("שניצל עוף קפוא", "frozen"),
+        ("פיצה משפחתית קפואה", "frozen"),
+        # the ordinary cases still land where they should
+        ("חלב תנובה 3% בקרטון", "dairy"),
+        ("גבינה בולגרית 5%", "dairy"),
+        ("אנטרקוט בקר טרי", "butchery"),
+        ("קוקה קולה 1.5 ליטר", "drinks"),
+        ("נייר טואלט לוטוס 32 גלילים", "pharm"),
+        ("אורז בסמטי 1 ק\"ג", "pantry"),
+        ("קקאו לאפייה", "pantry"),               # cocoa POWDER is a pantry item
+    ],
+)
+def test_discovery_taxonomy(name, expected):
+    from backend.app.services.categories import categorize
+
+    assert categorize(name) == expected
+
+
+def test_unrecognised_products_are_not_forced_into_a_category():
+    """None is a real answer. A wrong bucket puts washing powder in the snack
+    carousel, which a shopper notices immediately."""
+    from backend.app.services.categories import categorize
+
+    assert categorize("מק'ט 4471 יח'") is None
+    assert categorize("") is None
+    assert categorize(None) is None

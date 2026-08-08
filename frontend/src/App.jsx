@@ -3,6 +3,7 @@ import Header from './components/Header.jsx'
 import SearchBar from './components/SearchBar.jsx'
 import BasketSidebar from './components/BasketSidebar.jsx'
 import ComparisonTable from './components/ComparisonTable.jsx'
+import DiscoveryView from './components/DiscoveryView.jsx'
 import CartBreakdown from './components/promotions/CartBreakdown.jsx'
 import { basketSummary, compareBasket, getCities } from './api'
 
@@ -196,7 +197,11 @@ export default function App() {
             </div>
           )}
 
-          {!comparison && !comparing && !compareError && (
+          {!comparison && !comparing && !compareError && basket.length === 0 && (
+            <DiscoveryView onAdd={addProduct} />
+          )}
+
+          {!comparison && !comparing && !compareError && basket.length > 0 && (
             <div className="relative mt-10 overflow-hidden rounded-3xl border border-slate-200/60 bg-white/70 p-12 text-center shadow-lg shadow-slate-900/5 backdrop-blur-xl">
               {/* A soft dot grid and a bloom behind the illustration. The dashed
                   border read as "form field with nothing in it"; this reads as a

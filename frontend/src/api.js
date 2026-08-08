@@ -25,6 +25,10 @@ export function searchProducts(q, limit = 8) {
   return http(`/products/search?${params.toString()}`)
 }
 
+export function getDiscovery(perCategory = 12) {
+  return http(`/discovery?per_category=${perCategory}`)
+}
+
 export function getCities() {
   return http('/stores/cities')
 }
