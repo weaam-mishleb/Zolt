@@ -197,21 +197,14 @@ export default function App() {
             </div>
           )}
 
-          {/* Discovery stays up for the WHOLE browsing session — it is only
-              replaced once there is a comparison to show. It was previously gated
-              on an empty basket, so adding the first product made the shelves
-              vanish under the tap that added it, which is exactly when a shopper
-              wants to keep picking. */}
-          {!comparison && !comparing && !compareError && (
-            <DiscoveryView onAdd={addProduct} />
-          )}
-
-          {/* The resting panel now appears only for the one state discovery
-              cannot speak to: a full basket with no city chosen. With products
-              on screen, "הסל שלכם ריק" and "start by searching" are both
-              answered by the shelves above. */}
+          {/* ABOVE the shelves, deliberately. It is a call to action — pick a
+              city — and underneath fifty product cards it is scrolled past and
+              never seen. It also stays put while the shopper keeps browsing,
+              rather than being pushed further down with every product added.
+              Shown for the one state discovery cannot speak to: items in the
+              basket, no city chosen. */}
           {!comparison && !comparing && !compareError && basket.length > 0 && !city && (
-            <div className="relative mt-10 overflow-hidden rounded-3xl border border-slate-200/60 bg-white/70 p-12 text-center shadow-lg shadow-slate-900/5 backdrop-blur-xl">
+            <div className="relative mt-8 overflow-hidden rounded-3xl border border-slate-200/60 bg-white/70 p-12 text-center shadow-lg shadow-slate-900/5 backdrop-blur-xl">
               {/* A soft dot grid and a bloom behind the illustration. The dashed
                   border read as "form field with nothing in it"; this reads as a
                   deliberate resting state. */}
@@ -240,6 +233,16 @@ export default function App() {
                 </p>
               </div>
             </div>
+          )}
+
+          {/* Discovery stays up for the WHOLE browsing session — it is only
+              replaced once there is a comparison to show. It was previously gated
+              on an empty basket, so adding the first product made the shelves
+              vanish under the tap that added it, which is exactly when a shopper
+              wants to keep picking. The prompt above it keeps its place while
+              products are added. */}
+          {!comparison && !comparing && !compareError && (
+            <DiscoveryView onAdd={addProduct} />
           )}
         </section>
       </main>
