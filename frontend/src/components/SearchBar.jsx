@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ScanBarcode } from 'lucide-react'
 import { searchProducts } from '../api'
 import ProductImage from './ProductImage.jsx'
 import { useDebounce } from '../hooks/useDebounce'
@@ -11,7 +12,7 @@ function sizeLabel(p) {
   return [qty, p.unit_qty || ''].filter(Boolean).join(' ').trim() || null
 }
 
-export default function SearchBar({ onAdd }) {
+export default function SearchBar({ onAdd, onScanClick }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [open, setOpen] = useState(false)
@@ -75,9 +76,25 @@ export default function SearchBar({ onAdd }) {
           className="w-full rounded-2xl border border-slate-200/70 bg-white py-4 pr-14 pl-24 text-lg shadow-lg shadow-slate-900/5 outline-none ring-1 ring-slate-900/[0.03] transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
         />
         {loading && (
-          <span className="absolute inset-y-0 left-5 flex items-center text-sm text-slate-400">
+          <span className="absolute inset-y-0 left-16 flex items-center text-sm text-slate-400">
             טוען…
           </span>
+        )}
+
+        {/* Inside the search field rather than floating over the page: scanning
+            and typing are the same job — naming a product — so they belong in
+            the same control. A FAB would also collide with the sticky basket
+            summary that already owns the bottom-left corner on mobile. */}
+        {onScanClick && (
+          <button
+            type="button"
+            onClick={onScanClick}
+            aria-label="סריקת ברקוד"
+            title="סריקת ברקוד"
+            className="absolute inset-y-2 left-2 flex aspect-square items-center justify-center rounded-xl bg-gradient-to-l from-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-600/40 active:translate-y-0"
+          >
+            <ScanBarcode size={21} strokeWidth={2.2} />
+          </button>
         )}
       </div>
 

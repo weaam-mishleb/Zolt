@@ -32,6 +32,34 @@ body {
   animation: zolt-fade-in-up 0.35s ease-out both;
 }
 
+/* ── Scanner viewfinder sweep ───────────────────────────────────────────────
+   The line that tells the shopper the camera is live and looking. Animating
+   `top` rather than `transform` on purpose: the sweep is a 2px bar inside a
+   rounded, clipped container, and a transformed child creates a stacking
+   context that Safari then paints over the container's rounded corners. */
+@keyframes zolt-scan-sweep {
+  0%   { top: 6%;  opacity: 0; }
+  15%  { opacity: 1; }
+  85%  { opacity: 1; }
+  100% { top: 94%; opacity: 0; }
+}
+
+.scan-sweep {
+  animation: zolt-scan-sweep 2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* A sweeping line is decorative; the viewfinder brackets already say where to
+   aim. Motion-sensitive users get a static bar. */
+@media (prefers-reduced-motion: reduce) {
+  .scan-sweep {
+    animation: none;
+    top: 50%;
+  }
+  .animate-in {
+    animation-duration: 0.01ms;
+  }
+}
+
 /* Thin, soft scrollbars. */
 * {
   scrollbar-width: thin;

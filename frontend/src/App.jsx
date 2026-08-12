@@ -1,11 +1,17 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import Header from './components/Header.jsx'
 import SearchBar from './components/SearchBar.jsx'
 import BasketSidebar from './components/BasketSidebar.jsx'
 import ComparisonTable from './components/ComparisonTable.jsx'
 import DiscoveryView from './components/DiscoveryView.jsx'
 import CartBreakdown from './components/promotions/CartBreakdown.jsx'
-import { basketSummary, compareBasket, getCities } from './api'
+import ToastStack, { useToasts } from './components/Toast.jsx'
+import { basketSummary, compareBasket, getCities, lookupBarcode } from './api'
+import { gtinCandidates, isValidGtin } from './lib/gtin'
+
+// The scanner pulls in ~1MB of decoder WASM. Nobody who never taps "scan"
+// should pay for it, so the whole subtree loads on first open.
+const BarcodeScannerModal = lazy(() => import('./components/BarcodeScannerModal.jsx'))
 
 const STORAGE_KEY = 'zolt.basket'
 
@@ -65,6 +71,63 @@ export default function App() {
       return [...prev, { product, quantity: 1 }]
     })
   }
+
+  // ── Barcode scanning ────────────────────────────────────────────────────
+  const [scannerOpen, setScannerOpen] = useState(false)
+  // Products added since the sheet opened. The sheet covers the basket, so
+  // without this the shopper is scanning into something they cannot see; the
+  // toasts confirm each hit but say nothing about the running total.
+  const [scannedCount, setScannedCount] = useState(0)
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts()
+
+  const openScanner = useCallback(() => {
+    setScannedCount(0)
+    setScannerOpen(true)
+  }, [])
+
+  /**
+   * Resolve one scan. Returns true when the sheet should close, false to keep
+   * scanning — the scanner is already paused while this runs, so awaiting the
+   * lookup here cannot be re-entered by the next camera frame.
+   *
+   * A hit keeps the sheet open: filling a trolley means scanning a run of
+   * items, and reopening the camera between each one is the whole cost of the
+   * feature. The scanner ignores a repeat of the same barcode for a moment
+   * afterwards, so the item still sitting in front of the lens is not counted
+   * twice.
+   */
+  const handleScan = useCallback(
+    async (code) => {
+      // Check digit first, before any network. A partially-read barcode decodes
+      // into a plausible number often enough that skipping this turns "hold the
+      // phone steadier" into a confident "we don't stock that".
+      if (!isValidGtin(code)) {
+        pushToast('הברקוד לא נקרא במלואו', { tone: 'error', detail: 'נסו שוב, קרוב יותר' })
+        return false
+      }
+
+      if (basket.length >= 50) {
+        pushToast('הסל מלא', { tone: 'error', detail: 'הסל מוגבל ל-50 מוצרים שונים' })
+        return true
+      }
+
+      try {
+        const product = await lookupBarcode(code, gtinCandidates(code))
+        if (!product) {
+          pushToast('המוצר לא נמצא במאגר', { tone: 'error', detail: code })
+          return false
+        }
+        addProduct(product)
+        setScannedCount((n) => n + 1)
+        pushToast('המוצר נוסף לסל', { tone: 'success', detail: product.name })
+        return false
+      } catch {
+        pushToast('לא ניתן להתחבר לשרת', { tone: 'error' })
+        return false
+      }
+    },
+    [basket.length, pushToast],
+  )
 
   const inc = (id) =>
     setBasket((prev) =>
@@ -131,7 +194,7 @@ export default function App() {
             </p>
           </div>
 
-          <SearchBar onAdd={addProduct} />
+          <SearchBar onAdd={addProduct} onScanClick={openScanner} />
         </section>
 
         {/* 2 — the cart. Wrapped rather than placed on <aside> directly so the
@@ -250,6 +313,22 @@ export default function App() {
       <footer className="mx-auto w-full max-w-6xl px-4 py-6 text-center text-xs text-slate-400">
         Zolt · השוואת מחירים
       </footer>
+
+      {/* No Suspense fallback: the trigger already gives feedback, and a
+          spinner flashing behind the sheet's own "starting the camera" state
+          would be two loaders for one action. */}
+      {scannerOpen && (
+        <Suspense fallback={null}>
+          <BarcodeScannerModal
+            open
+            onClose={() => setScannerOpen(false)}
+            onDetect={handleScan}
+            addedCount={scannedCount}
+          />
+        </Suspense>
+      )}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   )
 }
