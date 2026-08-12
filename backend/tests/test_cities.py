@@ -335,6 +335,15 @@ def test_every_display_name_matches_a_configured_chain_name():
         ("משקה שקדים אלטרנטיב 1 ליטר", "health"),
         ("חלב נטול לקטוז 2% יטבתה", "health"),
         ("נקניקיות טבעוניות", "health"),
+        # ...but "ללא סוכר" is NOT a health signal — it describes one ingredient,
+        # not what the product is. It used to be in the health rule and dragged
+        # 419 measured products (14% of the shelf) in with it.
+        ("רסק תפוחים ללא סוכר 680 גרם", "pantry"),
+        ("ופל בטעם לימון ללא סוכר 180 גרם", "pantry"),
+        ("עוגיות מן חיטה מלאה ללא סוכר 200 גר", "snacks"),
+        ("שוופס מוחיטו ללא סוכר 1.5 ליטר", "drinks"),
+        # a sugar-free product with a REAL health signal still belongs here
+        ("עוגיות ללא גלוטן ללא סוכר", "health"),
         # frozen outranks the food it is made of
         ("שניצל עוף קפוא", "frozen"),
         ("פיצה משפחתית קפואה", "frozen"),

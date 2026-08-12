@@ -50,9 +50,18 @@ def _rule(*terms: str) -> re.Pattern:
 CATEGORIES: list[tuple[str, str, re.Pattern]] = [
     # 1. Defined by what they ARE, not what they imitate. Oat milk is a vegan
     #    purchase before it is a dairy one.
+    #
+    #    "ללא סוכר" used to be on this list and was removed: it is a claim about
+    #    one ingredient, not about what the product is, so it failed the rule
+    #    above. Measured over the 226,775 stocked products, 419 of the 2,951
+    #    health matches (14%) got here on that term ALONE — apple sauce, lemon
+    #    wafers, wholemeal biscuits, sweet chilli sauce, Schweppes mojito. They
+    #    now land where they belong (pantry 198, snacks 183, dairy 21,
+    #    drinks 13), and the shelf keeps 2,532 genuine matches, far more than
+    #    the 50 it shows.
     ("health", "טבעוני, ללא גלוטן ובריאות", _rule(
         "טבעונ", "ללא גלוטן", "נטול גלוטן", "אורגני", "ויגן", "וויגן",
-        "ללא לקטוז", "נטול לקטוז", "ללא סוכר", "דל נתרן",
+        "ללא לקטוז", "נטול לקטוז", "דל נתרן",
         "משקה סויה", "משקה שקדים", "משקה שיבולת", "משקה אורז", "משקה קוקוס",
         "טופו", "סייטן", "קינואה", "צ.יה", "סופרפוד", "חלבון צמחי",
     )),
