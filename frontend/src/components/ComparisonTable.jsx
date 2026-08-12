@@ -300,9 +300,6 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                   <ProductImage
                     barcode={p.barcode}
                     name={p.name}
-                  manufacturer={p.manufacturer}
-                  unitOfMeasure={p.unit_of_measure}
-                  isWeighted={p.is_weighted}
                     manufacturer={p.manufacturer}
                     unitOfMeasure={p.unit_of_measure}
                     isWeighted={p.is_weighted}
