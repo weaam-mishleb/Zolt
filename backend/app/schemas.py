@@ -1,7 +1,10 @@
 """Pydantic request/response models for the public API."""
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+import re
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ProductOut(BaseModel):
@@ -169,3 +172,112 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int  # seconds until expiry
+
+
+# ── Shopper accounts ─────────────────────────────────────────────
+# bcrypt hashes at most 72 BYTES and raises above that — it does not silently
+# truncate. Bytes, not characters, is the part that bites here: Hebrew is two
+# bytes per letter in UTF-8, so only 36 Hebrew characters fit, and a perfectly
+# ordinary Hebrew passphrase ("סיסמה ארוכה מאוד עם הרבה מילים בעברית כאן",
+# 41 chars / 75 bytes) would reach bcrypt and raise a 500. Validating here
+# turns that into a clean 422 with a message the UI can show.
+MAX_PASSWORD_BYTES = 72
+
+# Deliberately NOT pydantic's EmailStr. That pulls in `email-validator`, and
+# requirements.txt is pinned precisely because an unpinned resolve once shipped
+# an untested stack to production; a new runtime dependency that fails to
+# install takes the whole API down at boot, and this repo's deploy is not
+# something a change like this can verify. This shape check rejects the input
+# a signup form actually receives — blanks, spaces, a missing @ or TLD — and
+# the only authority on whether an address exists is delivering to it anyway.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$")
+
+
+class UserCredentials(BaseModel):
+    email: str = Field(..., max_length=255)
+    password: str = Field(..., min_length=8)
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, v: str) -> str:
+        # Lowercased here so the stored value is canonical. The column's
+        # utf8mb4_unicode_ci collation already makes the UNIQUE index
+        # case-insensitive, so this keeps the data agreeing with the index
+        # rather than being what enforces it.
+        v = v.strip().lower()
+        if not _EMAIL_RE.match(v):
+            raise ValueError("כתובת אימייל לא תקינה")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > MAX_PASSWORD_BYTES:
+            raise ValueError(
+                f"הסיסמה ארוכה מדי (מקסימום {MAX_PASSWORD_BYTES} בתים; "
+                "אות בעברית תופסת שניים)"
+            )
+        return v
+
+
+class RegisterRequest(UserCredentials):
+    display_name: str | None = Field(None, max_length=120)
+
+
+class OAuthLoginRequest(BaseModel):
+    """The ID token the provider's JS SDK hands the browser."""
+
+    id_token: str = Field(..., min_length=1)
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    display_name: str | None = None
+    # Which sign-in methods this account can actually use, so the UI can say
+    # "you signed up with Google" instead of failing a password login.
+    has_password: bool = False
+    providers: list[str] = []
+
+
+# ── Saved carts ──────────────────────────────────────────────────
+# The frontend already caps a basket at 50 distinct products; this is the
+# server-side half of that rule, so a hand-rolled POST cannot store a
+# multi-megabyte JSON blob under someone's account.
+MAX_CART_ITEMS = 50
+
+
+class SaveCartRequest(BaseModel):
+    cart_name: str = Field(..., min_length=1, max_length=120)
+    items: list[BasketItemIn] = Field(..., min_length=1, max_length=MAX_CART_ITEMS)
+
+
+class SavedCartItem(BaseModel):
+    """One line of a loaded cart: the product as it stands today, plus quantity."""
+
+    product: ProductOut
+    quantity: float
+
+
+class SavedCartSummary(BaseModel):
+    """A row in "my saved carts" — no product details, the list only needs a count."""
+
+    id: int
+    cart_name: str
+    item_count: int
+    updated_at: datetime
+
+
+class SavedCartDetail(SavedCartSummary):
+    """One cart, with its products hydrated.
+
+    The basket in the browser holds whole product objects, so returning bare
+    ids would force the client into a second round-trip to render anything.
+    Hydrating here also silently drops products that have since left the
+    catalogue, which is the only sane thing to do with a cart saved in March
+    and loaded in August.
+    """
+
+    items: list[SavedCartItem] = []

@@ -28,11 +28,19 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(subject: str) -> str:
+def create_access_token(subject: str, role: str = "admin") -> str:
+    """Signed JWT for `subject`.
+
+    `role` defaults to "admin" because that was the only caller when this was
+    written and the admin router still relies on it. Shopper logins pass
+    role="user": both roles are signed with the same secret, so the ONLY thing
+    keeping a shopper out of /admin is this claim being checked on the way in —
+    see get_current_admin, which rejects anything that is not "admin".
+    """
     now = datetime.now(timezone.utc)
     payload = {
         "sub": subject,
-        "role": "admin",
+        "role": role,
         "iat": now,
         "exp": now + timedelta(hours=settings.jwt_expire_hours),
     }
@@ -51,6 +59,33 @@ def get_current_admin(creds: HTTPAuthorizationCredentials = Depends(_bearer)) ->
     if payload.get("role") != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     return payload.get("sub", "")
+
+
+def _decode(token: str) -> dict:
+    try:
+        return jwt.decode(token, settings.jwt_secret, algorithms=[_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+
+
+def get_current_user_id(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> int:
+    """FastAPI dependency: require a valid shopper JWT, return the user id.
+
+    Deliberately rejects an admin token instead of treating it as a superset.
+    The admin identity is a username from config, not a `users` row, so an
+    admin token's `sub` would not resolve to a user id — accepting it here
+    would mean saved-cart queries running against an id that does not exist,
+    or worse, one that coincidentally does.
+    """
+    payload = _decode(creds.credentials)
+    if payload.get("role") != "user":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    try:
+        return int(payload.get("sub", ""))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
 
 if __name__ == "__main__":  # `python -m backend.app.security <password>` → print a hash

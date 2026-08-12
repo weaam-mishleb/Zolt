@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     admin_username: str = "admin"
     admin_password_hash: str = ""  # bcrypt hash; empty ⇒ login disabled
 
+    # ── Shopper OAuth (Google / Apple) ───────────────────────
+    # The OAuth client IDs an incoming ID token must be addressed to (`aud`).
+    # Empty ⇒ that provider's endpoint returns 501 and no token is accepted.
+    # Failing CLOSED matters more than usual here: without a configured client
+    # ID there is nothing to check `aud` against, and an ID token that is
+    # merely well-formed proves only that SOME Google app issued it — anyone
+    # could mint one from their own project and sign in as any user.
+    google_client_id: str = ""
+    apple_client_id: str = ""       # the Services ID, e.g. com.zolt.web
+
     # ── GitHub Actions ETL dispatch ──────────────────────────
     # When GH_PAT + GH_REPO are set, the admin "run ETL" button dispatches the
     # heavy ETL workflow to GitHub Actions (the free Render instance has only
