@@ -3,15 +3,30 @@ const BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000'
 
 async function http(path, options) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
+    // `...options` FIRST, then headers. The other order looks equivalent and is
+    // not: options carries its own `headers` key, so spreading it last replaced
+    // this object wholesale and dropped Content-Type. Every authenticated call
+    // was affected, and none of them showed it — the admin routes send either
+    // no body or no custom headers, so the first request with both (saving a
+    // cart) was the one that arrived as a string and came back 422.
     ...options,
+    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
   })
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`)
     err.status = res.status
+    // The auth and cart endpoints answer with a Hebrew `detail` written for
+    // the shopper ("כתובת האימייל כבר רשומה"). Carry it so a form can show
+    // that instead of inventing its own guess at what went wrong. Pydantic
+    // sends `detail` as a list of field errors, so pull the first message.
+    err.detail = await res
+      .json()
+      .then((b) => (Array.isArray(b?.detail) ? b.detail[0]?.msg : b?.detail))
+      .catch(() => null)
     throw err
   }
-  return res.json()
+  // 204 No Content has no body, and res.json() on one throws.
+  return res.status === 204 ? null : res.json()
 }
 
 const auth = (token, options = {}) => ({
@@ -74,6 +89,53 @@ export function compareBasket(city, items) {
 
 export function basketSummary(items) {
   return http('/basket/summary', { method: 'POST', body: JSON.stringify({ items }) })
+}
+
+// ── Shopper accounts (JWT) ───────────────────────────────
+// Mounted at /auth and /carts, not /api/*: every route in this backend sits at
+// its bare name and BASE carries no prefix.
+export function registerUser(email, password, displayName) {
+  return http('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, display_name: displayName || null }),
+  })
+}
+
+export function loginUser(email, password) {
+  return http('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+}
+
+/** Exchange a Google/Apple ID token for ours. 501 until the provider is configured. */
+export function oauthLogin(provider, idToken) {
+  return http(`/auth/oauth/${provider}`, {
+    method: 'POST',
+    body: JSON.stringify({ id_token: idToken }),
+  })
+}
+
+export function getMe(token) {
+  return http('/auth/me', auth(token))
+}
+
+// ── Saved carts (JWT) ────────────────────────────────────
+export function listCarts(token) {
+  return http('/carts', auth(token))
+}
+
+export function saveCart(token, cartName, items) {
+  return http(
+    '/carts',
+    auth(token, { method: 'POST', body: JSON.stringify({ cart_name: cartName, items }) }),
+  )
+}
+
+/** Returns the cart with its products hydrated, ready to drop into the basket. */
+export function loadCart(token, cartId) {
+  return http(`/carts/${cartId}`, auth(token))
+}
+
+export function deleteCart(token, cartId) {
+  return http(`/carts/${cartId}`, auth(token, { method: 'DELETE' }))
 }
 
 // ── Admin (JWT) ──────────────────────────────────────────

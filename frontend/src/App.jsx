@@ -6,8 +6,10 @@ import ComparisonTable from './components/ComparisonTable.jsx'
 import DiscoveryView from './components/DiscoveryView.jsx'
 import CartBreakdown from './components/promotions/CartBreakdown.jsx'
 import ToastStack, { useToasts } from './components/Toast.jsx'
-import { basketSummary, compareBasket, getCities, lookupBarcode } from './api'
+import AuthModal from './components/AuthModal.jsx'
+import { basketSummary, compareBasket, getCities, lookupBarcode, saveCart } from './api'
 import { gtinCandidates, isValidGtin } from './lib/gtin'
+import { useAuth } from './hooks/useAuth'
 
 // The scanner pulls in ~1MB of decoder WASM. Nobody who never taps "scan"
 // should pay for it, so the whole subtree loads on first open.
@@ -96,6 +98,64 @@ export default function App() {
    * afterwards, so the item still sitting in front of the lens is not counted
    * twice.
    */
+  // ── Accounts and saved carts ────────────────────────────────────────────
+  const auth = useAuth()
+  const [authOpen, setAuthOpen] = useState(false)
+  const [savingCart, setSavingCart] = useState(false)
+  // Bumped after a save so the profile dropdown refetches instead of showing
+  // a list that is missing the cart just saved.
+  const [cartsVersion, setCartsVersion] = useState(0)
+
+  const handleSaveCart = useCallback(async () => {
+    const name = window.prompt('איך לקרוא לסל?', 'קניות לשבת')
+    if (name === null) return // cancelled
+    const cartName = name.trim()
+    if (!cartName) {
+      pushToast('צריך שם לסל', { tone: 'error' })
+      return
+    }
+
+    setSavingCart(true)
+    try {
+      const items = basket.map((it) => ({ product_id: it.product.id, quantity: it.quantity }))
+      const saved = await saveCart(auth.token, cartName, items)
+      setCartsVersion((v) => v + 1)
+      pushToast('הסל נשמר', { tone: 'success', detail: `${saved.cart_name} · ${saved.item_count} מוצרים` })
+    } catch (err) {
+      pushToast(err.detail || 'שמירת הסל נכשלה', { tone: 'error' })
+    } finally {
+      setSavingCart(false)
+    }
+  }, [auth.token, basket, pushToast])
+
+  /**
+   * Replace the basket with a saved one.
+   *
+   * Replace, not merge: "load cart" means "give me that list", and quietly
+   * folding it into whatever is already there produces a basket that is
+   * neither. The confirm only appears when there is something to lose.
+   */
+  const handleLoadCart = useCallback(
+    (items, detail) => {
+      if (basket.length && !window.confirm('טעינת הסל תחליף את הסל הנוכחי. להמשיך?')) return
+
+      setBasket(items.map((i) => ({ product: i.product, quantity: i.quantity })))
+
+      // item_count counts what was SAVED; items is what still exists and is
+      // stocked today. Saying so is better than letting a cart quietly come
+      // back three products short.
+      const dropped = (detail?.item_count ?? items.length) - items.length
+      pushToast('הסל נטען', {
+        tone: dropped > 0 ? 'error' : 'success',
+        detail:
+          dropped > 0
+            ? `${items.length} מוצרים · ${dropped} כבר לא במלאי`
+            : `${detail?.cart_name ?? ''} · ${items.length} מוצרים`,
+      })
+    },
+    [basket.length, pushToast],
+  )
+
   const handleScan = useCallback(
     async (code) => {
       // Check digit first, before any network. A partially-read barcode decodes
@@ -174,7 +234,12 @@ export default function App() {
 
   return (
     <div className="flex min-h-full flex-col bg-gradient-to-b from-slate-50 via-white to-emerald-50/40">
-      <Header />
+      <Header
+        auth={auth}
+        onSignInClick={() => setAuthOpen(true)}
+        onLoadCart={handleLoadCart}
+        cartsReloadKey={cartsVersion}
+      />
 
       {/* Three explicitly-placed areas rather than two auto-flowed ones. The
           cart sits BETWEEN the search and the results in DOM order, so on a
@@ -213,6 +278,8 @@ export default function App() {
             onClear={clear}
             onCompare={handleCompare}
             comparing={comparing}
+            onSaveCart={auth.user ? handleSaveCart : null}
+            savingCart={savingCart}
           />
         </div>
 
@@ -327,6 +394,13 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      <AuthModal
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        onSignIn={auth.signIn}
+        onSignUp={auth.signUp}
+      />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>

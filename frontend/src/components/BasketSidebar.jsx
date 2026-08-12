@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BookmarkPlus } from 'lucide-react'
 import CityCombobox from './CityCombobox.jsx'
 import ProductImage from './ProductImage.jsx'
 
@@ -14,6 +15,8 @@ export default function BasketSidebar({
   onClear,
   onCompare,
   comparing,
+  onSaveCart,
+  savingCart = false,
 }) {
   const count = items.reduce((sum, it) => sum + it.quantity, 0)
 
@@ -81,6 +84,20 @@ export default function BasketSidebar({
               </li>
             ))}
           </ul>
+        )}
+
+        {/* Only for signed-in shoppers: App passes no handler otherwise, so
+            there is no button promising to save something that would need an
+            account first. */}
+        {items.length > 0 && onSaveCart && (
+          <button
+            onClick={onSaveCart}
+            disabled={savingCart}
+            className="mb-2.5 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 py-2.5 text-sm font-bold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
+          >
+            <BookmarkPlus size={16} />
+            {savingCart ? 'שומר…' : 'שמור סל קניות'}
+          </button>
         )}
 
         {items.length > 0 && (
