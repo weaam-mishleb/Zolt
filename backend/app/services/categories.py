@@ -151,7 +151,11 @@ _TOP_PRODUCTS = text(
     """
     SELECT id, name, barcode, manufacturer, unit_of_measure, is_weighted, availability
     FROM products
-    WHERE availability IS NOT NULL AND name IS NOT NULL AND name <> ''
+    -- `availability > 0`, not `IS NOT NULL`: the column is NOT NULL DEFAULT 0, so
+    -- the old test filtered nothing at all. Ordering by availability DESC already
+    -- keeps dead products out of the top-4000 pool today, but that is a side
+    -- effect of the LIMIT rather than a rule — this makes it one.
+    WHERE availability > 0 AND name IS NOT NULL AND name <> ''
     ORDER BY availability DESC
     LIMIT :pool
     """

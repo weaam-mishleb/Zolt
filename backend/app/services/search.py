@@ -83,6 +83,11 @@ def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
                    SUM(p.availability) AS availability
             FROM products p
             WHERE p.barcode LIKE :prefix
+            -- Stocked somewhere, or it is not buyable. 12,690 products carry
+            -- ZERO price rows (availability 0) and still matched autocomplete —
+            -- adding one to a basket produced an item missing from every single
+            -- branch. The rows stay in the table; they just stop being offered.
+              AND p.availability > 0
             GROUP BY p.name
             ORDER BY availability DESC, CHAR_LENGTH(p.name) ASC
             LIMIT :limit
@@ -103,6 +108,7 @@ def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
                    MAX(MATCH(p.name) AGAINST (:expr IN BOOLEAN MODE)) AS score
             FROM products p
             WHERE MATCH(p.name) AGAINST (:expr IN BOOLEAN MODE)
+              AND p.availability > 0
             GROUP BY p.name
             ORDER BY (p.name LIKE :starts) DESC, availability DESC,
                      score DESC, CHAR_LENGTH(p.name) ASC
@@ -124,7 +130,8 @@ def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
                MIN(p.quantity) AS quantity, MAX(p.is_weighted) AS is_weighted,
                SUM(p.availability) AS availability
         FROM products p
-        WHERE p.name LIKE :contains OR p.manufacturer LIKE :contains
+        WHERE (p.name LIKE :contains OR p.manufacturer LIKE :contains)
+          AND p.availability > 0
         GROUP BY p.name
         ORDER BY (p.name LIKE :prefix) DESC, availability DESC, CHAR_LENGTH(p.name) ASC
         LIMIT :limit

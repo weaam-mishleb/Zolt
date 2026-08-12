@@ -44,3 +44,36 @@ def test_money_rounds_half_up_to_two_places(value, expected):
 )
 def test_boolean_expr(query, expected):
     assert _boolean_expr(query) == expected
+
+
+# ── unstocked products must not be offered ──────────────────────────────────
+def test_search_sql_requires_the_product_to_be_stocked_somewhere():
+    """12,690 products carry ZERO price rows (availability 0) and still matched
+    autocomplete. Adding one to a basket produced an item missing from every
+    branch — unbuyable, and impossible to tell apart from a genuine stock gap.
+
+    The rows stay in the table; they just stop being offered. Asserted against the
+    SQL text because all three search paths — barcode prefix, FULLTEXT, and the
+    LIKE fallback — have to carry the filter, and it is the one that gets forgotten
+    when a fourth is added.
+    """
+    import inspect
+
+    from backend.app.services import search
+
+    source = inspect.getsource(search)
+    # once per query: barcode prefix, FULLTEXT boolean mode, LIKE fallback
+    assert source.count("availability > 0") >= 3
+
+
+def test_discovery_pool_requires_the_product_to_be_stocked():
+    """`availability IS NOT NULL` filtered NOTHING — the column is NOT NULL
+    DEFAULT 0. Ordering by availability DESC kept dead products out of the
+    top-4000 pool anyway, but by side effect of the LIMIT rather than by rule."""
+    import inspect
+
+    from backend.app.services import categories
+
+    source = inspect.getsource(categories)
+    assert "availability > 0" in source
+    assert "availability IS NOT NULL" not in source
