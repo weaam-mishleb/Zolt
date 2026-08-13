@@ -137,7 +137,18 @@ def oauth_login(provider: str, body: OAuthLoginRequest, db: Session = Depends(ge
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
             detail=f"התחברות עם {provider} עדיין לא זמינה",
         )
+    except oauth.ProviderVerificationBroken:
+        # 503, not 401. The token may well be perfectly good — we could not
+        # check it. Returning "Invalid token" here is what made a missing
+        # dependency look like a Google Cloud misconfiguration for a whole
+        # debugging session. The cause is already in the server log.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="שירות ההתחברות אינו זמין כרגע",
+        )
     except oauth.InvalidProviderToken:
+        # Deliberately unspecific to the client — which claim failed is not
+        # something an unauthenticated caller should be told. The log has it.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
     column = f"{identity.provider}_sub"

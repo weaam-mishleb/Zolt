@@ -13,6 +13,7 @@ import os
 
 os.environ.setdefault("SCHEDULER_ENABLED", "false")
 
+import jwt as jwt_lib  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -118,6 +119,144 @@ def test_oauth_returns_501_while_unconfigured(provider):
 def test_unknown_oauth_provider_is_rejected():
     r = client.post("/auth/oauth/facebook", json={"id_token": "x"})
     assert r.status_code == 401
+
+
+# ── OAuth signature verification, end to end ─────────────────────
+# These sign a real RS256 token with a throwaway key and feed it through the
+# whole verifier with the JWKS lookup stubbed. No network.
+#
+# The absence of exactly this test is why provider sign-in shipped broken:
+# PyJWT ships HMAC only, so RS256 raised "requires 'cryptography'" on every
+# call, and the verifier flattened that into 401 "Invalid token". Only the
+# unconfigured (501) path had been exercised, which never reaches the crypto.
+def _rsa_signed(claims, kid="test-key"):
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    token = jwt_lib.encode(claims, key, algorithm="RS256", headers={"kid": kid})
+    return token, key.public_key()
+
+
+def _google_claims(**overrides):
+    import time
+
+    now = int(time.time())
+    claims = {
+        "iss": "https://accounts.google.com",
+        "sub": "1234567890",
+        "aud": "test-client-id.apps.googleusercontent.com",
+        "email": "Shopper@Example.COM",
+        "name": "ועם",
+        "iat": now,
+        "exp": now + 3600,
+    }
+    claims.update(overrides)
+    return claims
+
+
+@pytest.fixture
+def google_configured(monkeypatch):
+    from backend.app.config import settings
+
+    monkeypatch.setattr(
+        settings, "google_client_id", "test-client-id.apps.googleusercontent.com"
+    )
+
+
+def _stub_jwks(monkeypatch, public_key):
+    from backend.app.services import oauth
+
+    class _Key:
+        key = public_key
+
+    monkeypatch.setattr(
+        oauth._JWKS["google"], "get_signing_key_from_jwt", lambda _t: _Key()
+    )
+
+
+def test_rs256_is_actually_verifiable(google_configured, monkeypatch):
+    """The regression test. Fails outright if `cryptography` is not installed."""
+    from backend.app.services import oauth
+
+    token, public_key = _rsa_signed(_google_claims())
+    _stub_jwks(monkeypatch, public_key)
+
+    identity = oauth.verify("google", token)
+    assert identity.subject == "1234567890"
+    assert identity.email == "shopper@example.com"  # lowercased for the users lookup
+    assert identity.display_name == "ועם"
+
+
+def test_token_for_another_client_id_is_refused(google_configured, monkeypatch):
+    """`aud` pinning is the whole security of this flow.
+
+    Google issues valid, correctly-signed ID tokens to every app; without this
+    check anyone could mint one from their own project and sign in as any user.
+    """
+    from backend.app.services import oauth
+
+    token, public_key = _rsa_signed(_google_claims(aud="someone-elses-app.apps.googleusercontent.com"))
+    _stub_jwks(monkeypatch, public_key)
+
+    with pytest.raises(oauth.InvalidProviderToken):
+        oauth.verify("google", token)
+
+
+def test_expired_token_is_refused(google_configured, monkeypatch):
+    import time
+
+    from backend.app.services import oauth
+
+    now = int(time.time())
+    token, public_key = _rsa_signed(_google_claims(iat=now - 7200, exp=now - 3600))
+    _stub_jwks(monkeypatch, public_key)
+
+    with pytest.raises(oauth.InvalidProviderToken):
+        oauth.verify("google", token)
+
+
+def test_token_from_a_different_issuer_is_refused(google_configured, monkeypatch):
+    from backend.app.services import oauth
+
+    token, public_key = _rsa_signed(_google_claims(iss="https://evil.example.com"))
+    _stub_jwks(monkeypatch, public_key)
+
+    with pytest.raises(oauth.InvalidProviderToken):
+        oauth.verify("google", token)
+
+
+def test_token_signed_by_the_wrong_key_is_refused(google_configured, monkeypatch):
+    """A correctly-shaped token signed by a key that is not the provider's."""
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from backend.app.services import oauth
+
+    token, _ = _rsa_signed(_google_claims())
+    unrelated = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    _stub_jwks(monkeypatch, unrelated.public_key())
+
+    with pytest.raises(oauth.InvalidProviderToken):
+        oauth.verify("google", token)
+
+
+def test_missing_algorithm_backend_is_a_503_not_a_401(google_configured, monkeypatch):
+    """A broken deployment must not be reported as a bad token.
+
+    That conflation is what sent a whole debugging session to Google Cloud's
+    console when the real fault was a missing package on the server.
+    """
+    from backend.app.services import oauth
+
+    def _raise(*_a, **_kw):
+        raise jwt_lib.InvalidAlgorithmError("RS256 requires 'cryptography' to be installed.")
+
+    monkeypatch.setattr(oauth._JWKS["google"], "get_signing_key_from_jwt", _raise)
+
+    with pytest.raises(oauth.ProviderVerificationBroken):
+        oauth.verify("google", "any.token.here")
+
+    r = client.post("/auth/oauth/google", json={"id_token": "any.token.here"})
+    assert r.status_code == 503
 
 
 # ── Saved-cart request validation ────────────────────────────────

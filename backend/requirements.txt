@@ -12,5 +12,12 @@ pydantic==2.13.4
 pydantic-settings==2.14.1
 bcrypt==5.0.0
 PyJWT==2.13.0
+# PyJWT on its own ships HMAC only. Google signs ID tokens RS256 and Apple
+# ES256, and without this every provider sign-in failed with "RS256 requires
+# 'cryptography' to be installed" — which the OAuth verifier turned into a flat
+# 401 "Invalid token". Admin auth uses HS256 and never needed it.
+# Pinned like everything else here; 50.x publishes cp39-abi3 manylinux wheels,
+# so Render's Python 3.12 installs a prebuilt binary rather than building Rust.
+cryptography==50.0.0
 APScheduler==3.11.2
 httpx==0.28.1        # GitHub Actions workflow_dispatch (admin ETL trigger)

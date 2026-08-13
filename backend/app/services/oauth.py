@@ -24,12 +24,15 @@ a client ID to pin `aud` to.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import jwt
 from jwt import PyJWKClient
 
 from ..config import settings
+
+log = logging.getLogger(__name__)
 
 _ALGORITHMS = ["RS256", "ES256"]  # Google signs RS256, Apple ES256
 
@@ -53,6 +56,17 @@ class ProviderNotConfigured(RuntimeError):
 
 class InvalidProviderToken(ValueError):
     """Signature, issuer, audience or expiry did not check out."""
+
+
+class ProviderVerificationBroken(RuntimeError):
+    """We could not verify, as opposed to verified-and-rejected.
+
+    A missing algorithm backend or an unreachable JWKS endpoint is OUR fault,
+    and answering 401 for it sends whoever is debugging to look at Google's
+    console, their client ID, and their browser — everywhere except the server.
+    That is precisely how the missing `cryptography` dependency stayed hidden:
+    every sign-in returned a flat "Invalid token".
+    """
 
 
 @dataclass(frozen=True)
@@ -92,8 +106,44 @@ def verify(provider: str, id_token: str) -> ProviderIdentity:
             issuer=_ISSUERS[provider],
             options={"require": ["sub", "exp", "iat", "aud", "iss"]},
         )
-    except Exception as err:  # noqa: BLE001 — every failure is one answer: no
+
+    # Split by WHOSE fault it is. Everything below is logged with the real
+    # exception, because the previous version raised one opaque 401 for all of
+    # them and left no way to tell a stale token from a broken deployment.
+    except jwt.InvalidAlgorithmError as err:
+        # Reached when PyJWT has no backend for RS256/ES256 — i.e. the
+        # `cryptography` package is missing from the install.
+        log.error("%s: cannot verify, algorithm unavailable: %s", provider, err)
+        raise ProviderVerificationBroken(str(err)) from err
+    except jwt.PyJWKClientError as err:
+        # JWKS unreachable, or no key matching the token's `kid`. Providers do
+        # rotate keys, so this can also be a genuinely stale cache.
+        log.error("%s: could not fetch a signing key: %s", provider, err)
+        raise ProviderVerificationBroken(str(err)) from err
+
+    except jwt.ExpiredSignatureError as err:
+        log.info("%s: token expired", provider)
+        raise InvalidProviderToken("expired") from err
+    except jwt.InvalidAudienceError as err:
+        # The single most common real misconfiguration: the client ID on the
+        # API does not match the one the frontend used. Log both so the
+        # mismatch is visible without a redeploy to add a print.
+        log.warning(
+            "%s: audience mismatch — token was not issued for %r (%s)", provider, audience, err
+        )
+        raise InvalidProviderToken("audience") from err
+    except jwt.InvalidIssuerError as err:
+        log.warning("%s: unexpected issuer: %s", provider, err)
+        raise InvalidProviderToken("issuer") from err
+    except jwt.InvalidSignatureError as err:
+        log.warning("%s: signature did not verify: %s", provider, err)
+        raise InvalidProviderToken("signature") from err
+    except jwt.InvalidTokenError as err:
+        log.warning("%s: rejected (%s): %s", provider, type(err).__name__, err)
         raise InvalidProviderToken(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — never 500 on a login attempt
+        log.exception("%s: unexpected failure verifying an ID token", provider)
+        raise ProviderVerificationBroken(str(err)) from err
 
     subject = claims.get("sub")
     if not subject:
