@@ -400,6 +400,7 @@ export default function App() {
         onClose={() => setAuthOpen(false)}
         onSignIn={auth.signIn}
         onSignUp={auth.signUp}
+        onProviderSignIn={auth.signInWithProvider}
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />

@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Lock, Mail, User, X } from 'lucide-react'
+import {
+  APPLE_CLIENT_ID,
+  GOOGLE_CLIENT_ID,
+  isAppleCancellation,
+  renderGoogleButton,
+  signInWithApple,
+} from '../lib/oauthProviders'
 
 // Google and Apple ship exact brand marks with usage rules, and lucide has no
 // licensed copy of either. These are the official glyph paths, inlined so the
@@ -24,26 +31,67 @@ function AppleMark() {
   )
 }
 
-/** Google/Apple sign-in, disabled until the backend has a client ID to pin. */
-function ProviderButton({ children, mark, dark = false }) {
+/**
+ * A provider button.
+ *
+ * `disabled` is the unconfigured state: shown, greyed, with a reason. Hiding it
+ * would be tidier but leaves no clue why an advertised sign-in method is
+ * missing — and the backend answers 501 for the same reason, so the two halves
+ * agree.
+ */
+function ProviderButton({ children, mark, dark = false, disabled = false, onClick }) {
   return (
     <button
       type="button"
-      disabled
-      // Explicitly disabled rather than hidden. The backend returns 501 while
-      // GOOGLE_CLIENT_ID / APPLE_CLIENT_ID are unset, and a button that looks
-      // live and then fails is worse than one that says it is not ready yet.
-      title="עדיין לא זמין — נדרשת הגדרת מפתחות אצל הספק"
-      className={`flex w-full items-center justify-center gap-2.5 rounded-2xl border py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+      disabled={disabled}
+      onClick={onClick}
+      title={disabled ? 'עדיין לא זמין — נדרשת הגדרת מפתחות אצל הספק' : undefined}
+      className={`flex w-full items-center justify-center gap-2.5 rounded-full border py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
         dark
-          ? 'border-slate-900 bg-slate-900 text-white'
-          : 'border-slate-200 bg-white text-slate-700'
+          ? 'border-slate-900 bg-slate-900 text-white hover:enabled:bg-slate-800'
+          : 'border-slate-200 bg-white text-slate-700 hover:enabled:bg-slate-50'
       }`}
     >
       {mark}
       {children}
     </button>
   )
+}
+
+/**
+ * Google's own button, rendered by their SDK into this slot.
+ *
+ * We do not get to style it — the ID-token flow is only reachable through
+ * `renderButton`. The fallback below keeps the layout honest when the script
+ * is blocked (an ad blocker, an offline dev machine) instead of leaving a
+ * silent empty gap where a sign-in button was promised.
+ */
+function GoogleButton({ onCredential, onError }) {
+  const slotRef = useRef(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !slotRef.current) return
+    let active = true
+    renderGoogleButton(slotRef.current, (credential) => {
+      if (active) onCredential(credential)
+    }).catch(() => active && setFailed(true))
+    return () => {
+      active = false
+    }
+    // Mount-only: re-running would append a second button into the slot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (!GOOGLE_CLIENT_ID || failed) {
+    return (
+      <ProviderButton mark={<GoogleMark />} disabled>
+        המשך עם Google
+      </ProviderButton>
+    )
+  }
+  // min-h reserves the row so the sheet does not jump when the SDK paints.
+  return <div ref={slotRef} className="flex min-h-[44px] justify-center [color-scheme:light]" />
 }
 
 function Field({ icon: Icon, ...props }) {
@@ -68,8 +116,9 @@ function Field({ icon: Icon, ...props }) {
  * @param {Function} props.onClose
  * @param {Function} props.onSignIn `(email, password) => Promise`
  * @param {Function} props.onSignUp `(email, password, displayName) => Promise`
+ * @param {Function} props.onProviderSignIn `(provider, idToken) => Promise`
  */
-export default function AuthModal({ open, onClose, onSignIn, onSignUp }) {
+export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProviderSignIn }) {
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -97,6 +146,38 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp }) {
   }, [open])
 
   if (!open) return null
+
+  /** Exchange a provider ID token for our own session. */
+  async function handleProvider(provider, idToken) {
+    setBusy(true)
+    setError('')
+    try {
+      await onProviderSignIn(provider, idToken)
+      onClose()
+    } catch (err) {
+      // 501 is the backend saying the provider is unconfigured on ITS side —
+      // possible when the frontend has a client id and the API does not, and
+      // the generic message would send someone hunting for a wrong password.
+      setError(
+        err.status === 501
+          ? `התחברות עם ${provider} עדיין לא מופעלת בשרת`
+          : err.detail || 'ההתחברות נכשלה. נסו שוב.',
+      )
+      setBusy(false)
+    }
+  }
+
+  async function handleApple() {
+    setError('')
+    try {
+      const idToken = await signInWithApple()
+      await handleProvider('apple', idToken)
+    } catch (err) {
+      // Closing the popup is a decision, not a failure.
+      if (isAppleCancellation(err)) return
+      setError('ההתחברות עם Apple נכשלה')
+    }
+  }
 
   async function submit(e) {
     e.preventDefault()
@@ -149,8 +230,13 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp }) {
           </p>
 
           <div className="mt-5 space-y-2.5">
-            <ProviderButton mark={<GoogleMark />}>המשך עם Google</ProviderButton>
-            <ProviderButton mark={<AppleMark />} dark>
+            <GoogleButton onCredential={(t) => handleProvider('google', t)} />
+            <ProviderButton
+              mark={<AppleMark />}
+              dark
+              disabled={!APPLE_CLIENT_ID || busy}
+              onClick={handleApple}
+            >
               המשך עם Apple
             </ProviderButton>
           </div>
