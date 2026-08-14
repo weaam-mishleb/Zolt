@@ -105,11 +105,17 @@ export function loginUser(email, password) {
   return http('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
 }
 
-/** Exchange a Google/Apple ID token for ours. 501 until the provider is configured. */
-export function oauthLogin(provider, idToken) {
+/**
+ * Exchange a Google/Apple ID token for ours. 501 until the provider is configured.
+ *
+ * `displayName` is only ever set for Apple, which reveals the name once, on the
+ * first authorisation and outside the signed token. The server uses it when
+ * creating the account and ignores it otherwise.
+ */
+export function oauthLogin(provider, idToken, displayName = null) {
   return http(`/auth/oauth/${provider}`, {
     method: 'POST',
-    body: JSON.stringify({ id_token: idToken }),
+    body: JSON.stringify({ id_token: idToken, display_name: displayName }),
   })
 }
 

@@ -34,7 +34,12 @@ from ..config import settings
 
 log = logging.getLogger(__name__)
 
-_ALGORITHMS = ["RS256", "ES256"]  # Google signs RS256, Apple ES256
+# BOTH providers sign ID tokens with RS256 — confirmed against their live JWKS,
+# every Apple key is alg=RS256. ES256 is kept only because it is what Apple
+# expects on the *client secret* you sign for the server-side token exchange, a
+# different flow this app does not use; it costs nothing to accept and stops
+# the list from looking wrong to anyone who has done that flow.
+_ALGORITHMS = ["RS256", "ES256"]
 
 # Cache the key sets. `lifespan` bounds how long a rotated-out key stays
 # trusted; the default 300s is the provider's own recommended ballpark.

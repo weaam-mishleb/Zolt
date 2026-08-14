@@ -228,6 +228,11 @@ class OAuthLoginRequest(BaseModel):
     """The ID token the provider's JS SDK hands the browser."""
 
     id_token: str = Field(..., min_length=1)
+    # Apple only ever reveals the name on the first authorisation, outside the
+    # signed token, so for that provider it can only reach us this way.
+    # Untrusted by definition — it is used solely as a display name on a
+    # newly-created account, never to overwrite one, and never for identity.
+    display_name: str | None = Field(None, max_length=120)
 
 
 class UserOut(BaseModel):

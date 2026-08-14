@@ -71,7 +71,8 @@ export function useAuth() {
   )
 
   const signInWithProvider = useCallback(
-    (provider, idToken) => oauthLogin(provider, idToken).then(accept),
+    (provider, idToken, displayName) =>
+      oauthLogin(provider, idToken, displayName).then(accept),
     [accept],
   )
 

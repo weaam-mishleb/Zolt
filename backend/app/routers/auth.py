@@ -179,12 +179,18 @@ def oauth_login(provider: str, body: OAuthLoginRequest, db: Session = Depends(ge
     #    and `email` is NOT NULL, so fall back to the provider's own relay-style
     #    placeholder — unique per subject, and never collides with a real one.
     email = identity.email or f"{identity.subject}@{identity.provider}.oauth.local"
+    # Prefer the name inside the signed token; fall back to the one the client
+    # sent. That fallback exists for Apple, which puts the name outside the
+    # token and only on the first authorisation — so this is the one chance to
+    # record it. Used on INSERT only: an unsigned value must never be able to
+    # rewrite an existing account's name.
+    display_name = identity.display_name or (body.display_name or "").strip() or None
     result = db.execute(
         text(
             f"INSERT INTO users (email, display_name, {column}) "
             "VALUES (:email, :name, :sub)"
         ),
-        {"email": email, "name": identity.display_name, "sub": identity.subject},
+        {"email": email, "name": display_name, "sub": identity.subject},
     )
     db.commit()
     return _issue(result.lastrowid)

@@ -239,6 +239,44 @@ def test_token_signed_by_the_wrong_key_is_refused(google_configured, monkeypatch
         oauth.verify("google", token)
 
 
+def test_apple_id_tokens_are_rs256_not_es256(monkeypatch):
+    """Apple signs ID tokens with RS256 — every key in its live JWKS is alg=RS256.
+
+    ES256 is what YOU sign Apple's client secret with, in the server-side token
+    exchange this app does not use. Conflating the two is an easy way to end up
+    with an algorithm list that rejects every real Apple token.
+    """
+    import time
+
+    from backend.app.config import settings
+    from backend.app.services import oauth
+
+    monkeypatch.setattr(settings, "apple_client_id", "com.zolt.web")
+    now = int(time.time())
+    token, public_key = _rsa_signed(
+        {
+            "iss": "https://appleid.apple.com",
+            "sub": "apple-sub-1",
+            "aud": "com.zolt.web",
+            # Hide My Email gives a relay address, and Apple sends no name at all
+            # inside the token — not on the first sign-in, not ever.
+            "email": "relay@privaterelay.appleid.com",
+            "iat": now,
+            "exp": now + 3600,
+        }
+    )
+
+    class _Key:
+        key = public_key
+
+    monkeypatch.setattr(oauth._JWKS["apple"], "get_signing_key_from_jwt", lambda _t: _Key())
+
+    identity = oauth.verify("apple", token)
+    assert identity.subject == "apple-sub-1"
+    assert identity.email == "relay@privaterelay.appleid.com"
+    assert identity.display_name is None
+
+
 def test_missing_algorithm_backend_is_a_503_not_a_401(google_configured, monkeypatch):
     """A broken deployment must not be reported as a bad token.
 

@@ -148,11 +148,11 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
   if (!open) return null
 
   /** Exchange a provider ID token for our own session. */
-  async function handleProvider(provider, idToken) {
+  async function handleProvider(provider, idToken, providerName = null) {
     setBusy(true)
     setError('')
     try {
-      await onProviderSignIn(provider, idToken)
+      await onProviderSignIn(provider, idToken, providerName)
       onClose()
     } catch (err) {
       // 501 is the backend saying the provider is unconfigured on ITS side —
@@ -170,8 +170,8 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
   async function handleApple() {
     setError('')
     try {
-      const idToken = await signInWithApple()
-      await handleProvider('apple', idToken)
+      const { idToken, displayName } = await signInWithApple()
+      await handleProvider('apple', idToken, displayName)
     } catch (err) {
       // Closing the popup is a decision, not a failure.
       if (isAppleCancellation(err)) return

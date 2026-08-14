@@ -100,7 +100,16 @@ export async function signInWithApple() {
   const res = await window.AppleID.auth.signIn()
   const idToken = res?.authorization?.id_token
   if (!idToken) throw new Error('apple returned no id_token')
-  return idToken
+
+  // Apple sends the name ONCE — on the very first authorisation, in `res.user`
+  // and never inside the ID token. Every later sign-in omits it, and Apple
+  // offers no way to ask again, so dropping it here would leave every Apple
+  // account permanently nameless. Captured and passed along, where the backend
+  // uses it only when creating the account.
+  const name = res?.user?.name
+  const displayName = [name?.firstName, name?.lastName].filter(Boolean).join(' ').trim()
+
+  return { idToken, displayName: displayName || null }
 }
 
 /** True when the shopper closed Apple's popup — not an error worth reporting. */
