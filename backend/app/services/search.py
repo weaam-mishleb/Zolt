@@ -6,6 +6,7 @@ import re
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from . import fulltext
 from .cache import search_cache
 
 # Characters that carry special meaning in MySQL FULLTEXT BOOLEAN MODE.
@@ -115,9 +116,8 @@ def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
             LIMIT :limit
             """
         )
-        rows = db.execute(
-            ft_sql, {"expr": expr, "starts": f"{q}%", "limit": limit}
-        ).mappings().all()
+        # None ⇒ this database has no FULLTEXT; fall through to LIKE below.
+        rows = fulltext.fetch(db, ft_sql, {"expr": expr, "starts": f"{q}%", "limit": limit})
         if rows:
             return _remember(cache_key, [dict(r) for r in rows])
 

@@ -26,6 +26,13 @@ def _force_ipv4(url_str: str) -> str:
     host = url.host
     if not host or ":" in host:  # missing or IPv6 literal
         return url_str
+    if _is_tidb(host):
+        # Pinning would swap the hostname for an IP, and PyMySQL passes the host
+        # it was given as the TLS server name — so the certificate's hostname
+        # check, which TiDB is the one host here that lets us enforce, would
+        # fail against an IP literal. TiDB's gateway also is not the Railway
+        # proxy whose broken IPv6 path this pin exists for.
+        return url_str
     try:
         socket.inet_aton(host)  # already an IPv4 literal → leave as-is
         return url_str
@@ -51,12 +58,25 @@ def _connect_args() -> dict:
         "write_timeout": settings.db_write_timeout,
     }
     host = (make_url(settings.database_url).host or "").lower()
-    if settings.db_ssl or host.endswith("rlwy.net") or "railway" in host:
+    if _is_tidb(host):
+        # TiDB Cloud refuses plaintext AND serves a publicly-trusted certificate,
+        # so here — unlike behind Railway's proxy — full verification costs
+        # nothing and is the default. certifi rather than the OS store because
+        # Render's slim Python images do not reliably ship one.
+        import certifi
+
+        args["ssl"] = ssl.create_default_context(cafile=certifi.where())
+    elif settings.db_ssl or host.endswith("rlwy.net") or "railway" in host:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         args["ssl"] = ctx
     return args
+
+
+def _is_tidb(host: str) -> bool:
+    """TiDB Cloud gateways: gateway01.<region>.prod.aws.tidbcloud.com and kin."""
+    return host.lower().endswith(".tidbcloud.com")
 
 
 # A single engine for the process. QueuePool keeps `db_pool_size` live

@@ -8,7 +8,10 @@ A low-cost, modern split deployment:
 | **Backend** (FastAPI) | **Render** | Free Python web service, Blueprint support |
 | **Database** (MySQL 8) | **Railway** | Render has **no managed MySQL**; Railway does, and it supports `FULLTEXT` + `REGEXP_REPLACE` |
 
-> Aiven also offers a free MySQL plan (note: it requires SSL). Everything below uses Railway for simplicity.
+> **Free, non-expiring option: TiDB Cloud Starter** (MySQL-compatible) — see
+> [🆓 Zero-cost demo database](#-zero-cost-demo-database--tidb-cloud-starter) below.
+> Railway is usage-billed after its trial credit, and Aiven retired its free MySQL
+> plan in December 2026 (no new services from 6 Nov, existing ones deleted 21 Dec).
 
 ```
 Vercel (frontend)  ──VITE_API_BASE_URL──▶  Render (FastAPI)  ──DATABASE_URL──▶  Railway (MySQL 8)
@@ -94,6 +97,43 @@ three `archive/price_full_file_*.csv.gz` files as assets → **Publish**.
 
 ---
 
+## 🆓 Zero-cost demo database — TiDB Cloud Starter
+
+For a portfolio demo that must stay up without a bill. TiDB Cloud Starter is free
+with no card, does not expire, takes public TLS connections (so Render reaches it)
+and holds 5 GiB of rows per instance; the snapshot dataset is ~330 MB.
+
+1. **Create the instance** at [tidbcloud.com](https://tidbcloud.com) → *Create
+   Cluster* → **Starter**. Pick an AWS region where FULLTEXT is offered if you
+   can (it is a regional preview); anywhere else works too — see below.
+2. **Get the connection string:** *Connect* → *General* → generate a password.
+   Build `mysql://<USER>:<PASSWORD>@<HOST>:4000/zolt` — the user name has a
+   dotted prefix (`xxxx.root`), the host ends in `.tidbcloud.com`. Create the
+   database once in the SQL editor: `CREATE DATABASE zolt;`
+3. **Build the data locally** (any local MySQL 8+; ~11 min for prices, ~2 min more):
+   ```bash
+   export DATABASE_URL='mysql://…local…/zolt'
+   python -m scripts.init_db && python -m etl.run
+   python -m etl.canonical && python -m etl.promotions && python -m scripts.dq_check --all
+   ```
+4. **Push it to TiDB** — schema through the normal path, rows in resumable batches:
+   ```bash
+   export DATABASE_URL='mysql://…tidb…:4000/zolt'
+   python -m scripts.init_db
+   python -m scripts.copy_db --source 'mysql://…local…/zolt'
+   ```
+   A dropped connection costs one batch; re-run the same command to resume.
+5. **Render:** set `DATABASE_URL` to the TiDB string and redeploy.
+
+What the code does for this host, automatically (`*.tidbcloud.com`):
+- **TLS is verified** (real CA chain via `certifi`, hostname checked) — TiDB
+  refuses plaintext, and unlike Railway's proxy it presents a trusted certificate.
+- **No FULLTEXT? Search still works.** If `MATCH … AGAINST` raises, search and the
+  basket comparison switch to their `LIKE` path for the life of the process
+  (`backend/app/services/fulltext.py`). Ranking is slightly worse, results are not.
+- Starter scales to zero when idle: the first request after a quiet spell is
+  slower, on top of Render's own cold start.
+
 ## 📝 Notes & gotchas
 - **Free Render web services sleep** after ~15 min idle (first request cold-starts in ~30–60s). Fine for a demo.
 - **Scheduler is off in prod** (`SCHEDULER_ENABLED=false`) — sleeping instances + a 700 MB Kaggle download don't suit free tiers. Re-seed by re-running step 2 instead.
@@ -102,4 +142,5 @@ three `archive/price_full_file_*.csv.gz` files as assets → **Publish**.
 - **Secrets:** never commit real values — `DATABASE_URL`, `JWT_SECRET`, `ADMIN_PASSWORD_HASH` live only in the platform dashboards.
 
 ## 💸 Cost
-Vercel (Hobby) + Render (Free web) + Railway (trial/usage) → **$0–5/mo** for a live demo.
+Vercel (Hobby) + Render (Free web) + **TiDB Cloud Starter (free)** → **$0/mo** for a live demo.
+With Railway instead of TiDB: usage-billed after the trial credit.

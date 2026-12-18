@@ -21,3 +21,8 @@ PyJWT==2.13.0
 cryptography==50.0.0
 APScheduler==3.11.2
 httpx==0.28.1        # GitHub Actions workflow_dispatch (admin ETL trigger)
+# CA bundle for verifying TiDB Cloud's TLS certificate (backend/app/db.py).
+# Already installed as an httpx dependency; pinned here because the database
+# connection now imports it directly, and a transitive dep can disappear the
+# day httpx stops needing it.
+certifi==2026.5.20

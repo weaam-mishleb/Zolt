@@ -20,6 +20,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
+from . import fulltext
+
 _TWO_PLACES = Decimal("0.01")
 _NAME_WS = re.compile(r"\s+")
 
@@ -163,7 +165,9 @@ def _fuzzy_ids(db: Session, brand: list[str], sizes: list[str]) -> list[int]:
     expr = " ".join(parts)
     if not expr:
         return []
-    rows = db.execute(
+    # None ⇒ this database has no FULLTEXT; the LIKE fallback below covers it.
+    rows = fulltext.fetch(
+        db,
         text(
             """
             SELECT id, name FROM products
@@ -172,9 +176,9 @@ def _fuzzy_ids(db: Session, brand: list[str], sizes: list[str]) -> list[int]:
             """
         ),
         {"expr": expr, "cap": _MATCH_CAP},
-    ).all()
+    )
     if rows:
-        return _fuzzy_filter(rows, sizes, head)
+        return _fuzzy_filter([(r["id"], r["name"]) for r in rows], sizes, head)
 
     # Precise LIKE fallback: require ALL tokens as substrings (not just one).
     tokens = brand + sizes
