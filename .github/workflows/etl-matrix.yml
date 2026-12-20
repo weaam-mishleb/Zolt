@@ -146,8 +146,13 @@ jobs:
           fi
 
           # Probe auth on its own, against something every account can see.
-          if ! kaggle datasets list -s titanic >/dev/null 2>&1; then
-            echo "::error::Kaggle rejected these credentials — the API key is invalid or revoked. Generate a new token at Kaggle → Settings → API and update the repository secrets."
+          # Keep Kaggle's own reply. "Rejected" was once a guess printed over a
+          # swallowed error, and a throttled or unreachable API reads exactly
+          # like a bad key. GitHub masks the secret values in this output.
+          if ! probe=$(kaggle datasets list -s titanic 2>&1); then
+            echo "::error::Kaggle refused the credential probe — Kaggle's reply follows. A 401 means the key is invalid or revoked: generate a new token at Kaggle → Settings → API and update the repository secrets."
+            echo "kaggle $(kaggle --version 2>&1 | tail -1)"
+            echo "$probe" | tail -n 25
             exit 1
           fi
           echo "· credentials accepted by Kaggle"
