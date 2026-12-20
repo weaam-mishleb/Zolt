@@ -1,16 +1,23 @@
 /**
- * ProductImage — a designed tile for every product, on every surface.
+ * ProductImage — a designed tile for every product, with the real photo on top
+ * when one exists.
  *
- * THERE IS NO PHOTO PATH. That is the product decision, and it is the reason this
- * file is small: external sourcing was tried and removed. Open Food Facts had a
- * usable image for 7.0% of our real GTINs (measured, `scripts/off_coverage.py`),
- * and patchy coverage reads as broken — a Google fallback returned inconsistent
- * crops, and licensed catalogues are the only route to uniformity. So the tile is
- * generated, always, and the app makes one promise it can keep everywhere.
+ * THE TILE IS ALWAYS THERE. It is a pure function of the product — no network,
+ * nothing to fail — so every product renders identically on first paint in the
+ * search dropdown, the cart and the comparison table.
  *
- * Everything here is a pure function of the product. No network, no state, no
- * loading, nothing to fail — the same product renders identically in the search
- * dropdown, the cart and the comparison table, on first paint, forever.
+ * THE PHOTO IS AN UPGRADE LAYERED OVER IT, never a dependency. An earlier version
+ * dropped photos because Open Food Facts covered 7% of our GTINs and patchy
+ * coverage reads as broken. The image CDN of Rami Levy's online store is keyed
+ * by plain barcode and covers far more — measured on the live catalogue: 39 of
+ * the 40 most-stocked products, 13 of 40 random ones. The photo starts invisible
+ * and only fades in once it has actually loaded; a miss (the CDN answers 403) just
+ * leaves the tile showing. So a product either has a photo or a designed tile,
+ * and never a broken-image icon or a layout jump.
+ *
+ * Caveat, stated where the URL lives: these are the retailer's and the
+ * manufacturers' photos, hot-linked without a licence. Fine for a portfolio demo;
+ * a commercial launch needs a licensed catalogue (GS1 Israel) instead.
  *
  * Two signals carry the identity:
  *   HUE from the MANUFACTURER, so a brand becomes recognisable down a long list —
@@ -21,7 +28,19 @@
  *     loaf are distinguishable in a way a Hebrew initial is not, which is why the
  *     mark is a shape rather than a letter.
  */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+
+/**
+ * Photo URL for a barcode, or null when it cannot have one.
+ *
+ * Only real GTINs (8–14 digits) are worth a request. Chain-internal codes are
+ * stored as `<chain GTIN>_<code>` and weighed produce often carries a short
+ * in-store code; neither is in any catalogue, so asking would only buy a 403.
+ */
+export function photoUrl(barcode) {
+  const code = String(barcode || '')
+  return /^\d{8,14}$/.test(code) ? `https://img.rami-levy.co.il/product/${code}/small.jpg` : null
+}
 
 const SIZES = {
   sm: { box: 'h-10 w-10', icon: 'h-5 w-5' },
@@ -142,6 +161,11 @@ export default function ProductImage({
     () => categoryFor(name, unitOfMeasure, isWeighted),
     [name, unitOfMeasure, isWeighted],
   )
+  const src = photoUrl(barcode)
+  // Keyed by URL, so a recycled component (a list re-ordering) never shows the
+  // previous product's photo or carries over its "failed" flag.
+  const [photo, setPhoto] = useState({ src: null, state: 'loading' })
+  const state = photo.src === src ? photo.state : 'loading'
 
   return (
     <div
@@ -170,6 +194,23 @@ export default function ProductImage({
       {/* A soft top highlight gives the tile a light source, so it reads as a
           designed surface rather than a flat empty box. */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/45 to-transparent" />
+      {src && state !== 'failed' && (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          // The page's URL is nobody else's business.
+          referrerPolicy="no-referrer"
+          onLoad={() => setPhoto({ src, state: 'loaded' })}
+          onError={() => setPhoto({ src, state: 'failed' })}
+          className={
+            'absolute inset-0 h-full w-full bg-white object-contain p-1 ' +
+            'transition-opacity duration-300 ' +
+            (state === 'loaded' ? 'opacity-100' : 'opacity-0')
+          }
+        />
+      )}
     </div>
   )
 }
