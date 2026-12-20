@@ -13,3 +13,8 @@ pydantic-settings>=2.3
 # matter: a present file downloads, and a missing one still reports a greppable
 # "404 Client Error: Not Found" — which the workflow's skip logic depends on.
 kaggle==2.2.2      # automated dataset download (scheduler)
+# kaggle 2.2.2 imports `six` (kaggle/models/upload_file.py) without declaring
+# it, so on a clean runner the CLI dies with ModuleNotFoundError before it
+# makes a single request. The preflight used to swallow that and report "key
+# invalid or revoked", which cost a round of rotating perfectly good secrets.
+six==1.17.0
