@@ -71,16 +71,39 @@ export async function lookupBarcode(code, candidates) {
   return null
 }
 
+// The API runs on Render's free plan, which puts the instance to sleep after
+// 15 idle minutes; the first request then waits 30–60 s for it to boot, and
+// while it does Render's edge can answer 502/503/504 — or the fetch fails
+// outright, which a browser reports as a CORS error because the edge reply
+// carries no CORS headers. The page loads cities and the home-page shelves
+// exactly once, so one such failure used to leave both empty until a manual
+// reload. These reads are idempotent, so retry them through the wake-up.
+const WAKE_DELAYS_MS = [2000, 4000, 8000, 15000, 15000, 15000, 15000, 15000]
+
+async function httpWakeful(path) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await http(path)
+    } catch (err) {
+      // No status = network-level failure (sleeping instance); 502–504 = edge
+      // still waiting on it. Anything else is a real answer — don't mask it.
+      const waking = err.status === undefined || [502, 503, 504].includes(err.status)
+      if (!waking || attempt >= WAKE_DELAYS_MS.length) throw err
+      await new Promise((r) => setTimeout(r, WAKE_DELAYS_MS[attempt]))
+    }
+  }
+}
+
 export function getDiscovery(perCategory = 12) {
-  return http(`/discovery?per_category=${perCategory}`)
+  return httpWakeful(`/discovery?per_category=${perCategory}`)
 }
 
 export function getCategory(slug, limit = 50) {
-  return http(`/discovery/${encodeURIComponent(slug)}?limit=${limit}`)
+  return httpWakeful(`/discovery/${encodeURIComponent(slug)}?limit=${limit}`)
 }
 
 export function getCities() {
-  return http('/stores/cities')
+  return httpWakeful('/stores/cities')
 }
 
 export function compareBasket(city, items) {
