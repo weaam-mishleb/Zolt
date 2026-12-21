@@ -1,8 +1,8 @@
 import { ChevronLeft } from 'lucide-react'
+import { storeLabel } from '../utils/storeLabel.js'
 import ChainLogo from './ChainLogo.jsx'
 import Price from './Price.jsx'
 
-const storeLabel = (s) => s.store_name || `סניף ${s.store_id}`
 
 /**
  * Every branch in the city, cheapest first, with a bar the length of its total.

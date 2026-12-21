@@ -1,7 +1,7 @@
 import Price, { ils } from './Price.jsx'
+import { storeLabel } from '../utils/storeLabel.js'
 import ChainLogo from './ChainLogo.jsx'
 
-const storeLabel = (s) => s.store_name || `סניף ${s.store_id}`
 
 /**
  * The winning basket, set as a shelf tag — the one loud element on the page.

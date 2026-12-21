@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { storeLabel } from '../utils/storeLabel.js'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import ProductImage from './ProductImage.jsx'
 import PromotionBadge, { promoLabel } from './promotions/PromotionBadge.jsx'
@@ -8,7 +9,6 @@ import PriceTag from './PriceTag.jsx'
 import ChainLogo from './ChainLogo.jsx'
 import StoreRanking from './StoreRanking.jsx'
 
-const storeLabel = (s) => s.store_name || `סניף ${s.store_id}`
 
 // A product the feed shipped with no name falls back to its code. Internal
 // (non-GTIN) codes are stored namespaced as "<chainId>_<code>" so they stay
