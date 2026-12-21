@@ -7,10 +7,13 @@
    cool white, so the tag is the thing the eye lands on.
 
    Karantina is the condensed signage face of a price card and is used for
-   headlines and big prices only. IBM Plex Sans Hebrew carries the interface. */
+   headlines only. Its digits are too narrow to read as a price, so prices get
+   Barlow Semi Condensed: still signage, but each figure has room. IBM Plex Sans
+   Hebrew carries the interface. */
 @theme {
   --font-sans: "IBM Plex Sans Hebrew", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Karantina", "IBM Plex Sans Hebrew", ui-sans-serif, sans-serif;
+  --font-price: "Barlow Semi Condensed", "IBM Plex Sans Hebrew", ui-sans-serif, sans-serif;
 
   --color-ink: #1736c4;        /* text, primary actions — vivid royal blue, 8:1 on white */
   --color-ink-soft: #3b4a86;   /* secondary text */

@@ -24,7 +24,7 @@ export default function Price({ value, className = '', agorotClassName = 'text-[
   return (
     <span dir="ltr" className={`num inline-flex items-start leading-none ${className}`}>
       <span className="sr-only">{srLabel ? `${srLabel} ` : ''}{ils.format(value)}</span>
-      <span aria-hidden="true" className="me-[0.08em] text-[0.55em] leading-[1.3]">₪</span>
+      <span aria-hidden="true" className="me-[0.14em] text-[0.5em] leading-[1.35]">₪</span>
       <span aria-hidden="true">{sign}{shekels.toLocaleString('he-IL')}</span>
       <span aria-hidden="true" className={`ms-[0.04em] leading-[1.15] ${agorotClassName}`}>
         .{agorot}

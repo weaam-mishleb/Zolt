@@ -269,7 +269,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                     <span className="mt-auto pt-1.5">
                       <Price
                         value={s.total}
-                        className="font-display text-[2.1rem] font-bold text-ink"
+                        className="font-price text-[1.75rem] font-bold text-ink"
                         agorotClassName="text-[0.45em]"
                       />
                     </span>
@@ -412,7 +412,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
           <div className="shrink-0 text-left">
             <Price
               value={selected.total}
-              className="font-display text-[2.6rem] font-bold"
+              className="font-price text-[2.1rem] font-bold"
               agorotClassName="text-[0.45em]"
             />
             {selected.total_savings > 0 && (

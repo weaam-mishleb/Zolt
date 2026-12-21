@@ -36,8 +36,8 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
         <Price
           value={winner.total}
           srLabel="סך הכל"
-          className="font-display text-[4.5rem] font-bold tracking-tight sm:text-[5.5rem]"
-          agorotClassName="text-[0.5em]"
+          className="font-price text-[3.75rem] font-bold tracking-[0.01em] sm:text-[4.5rem]"
+          agorotClassName="text-[0.42em] ms-[0.08em]"
         />
       </div>
 
