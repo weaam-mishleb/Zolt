@@ -50,6 +50,14 @@ class BasketCompareRequest(BaseModel):
     items: list[BasketItemIn] = Field(default_factory=list, description="Basket lines")
 
 
+class BasketSubstitutesRequest(BasketCompareRequest):
+    store_id: int | None = Field(
+        None,
+        description="Price at this branch only (e.g. the comparison's winner); "
+        "omit for the cheapest price anywhere in the city",
+    )
+
+
 class BasketSummaryRequest(BaseModel):
     items: list[BasketItemIn] = Field(default_factory=list, description="Basket lines")
 
@@ -75,6 +83,24 @@ class ProductBrief(BaseModel):
     manufacturer: str | None = None
     unit_of_measure: str | None = None
     is_weighted: bool | None = None
+
+
+class SubstituteSuggestion(BaseModel):
+    """A cheaper equivalent of one basket item in the chosen city.
+
+    Prices are each product's cheapest price among the city's branches; unit
+    prices are per `unit_label` (לליטר / לק״ג / ליחידה), so a 1-liter original
+    and a 1.5-liter substitute compare fairly.
+    """
+
+    product_id: int                      # the basket item this replaces
+    substitute: ProductBrief
+    price: float                         # the substitute's package price
+    unit_price: float                    # the substitute's price per unit_label
+    original_price: float
+    original_unit_price: float
+    saving_pct: float                    # % cheaper per unit, e.g. 25.0
+    unit_label: str                      # "לליטר" | "לק״ג" | "ליחידה"
 
 
 class AppliedPromotion(BaseModel):

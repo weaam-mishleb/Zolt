@@ -9,9 +9,11 @@ from ..schemas import (
     BasketCompareRequest,
     BasketCompareResponse,
     BasketSummaryRequest,
+    BasketSubstitutesRequest,
     BasketSummaryResponse,
+    SubstituteSuggestion,
 )
-from ..services import comparison
+from ..services import comparison, substitutes
 
 router = APIRouter(prefix="/basket", tags=["basket"])
 
@@ -58,3 +60,22 @@ def summary(req: BasketSummaryRequest, db: Session = Depends(get_db)):
     each chain carries. An empty basket yields an empty summary, not an error."""
     _validate_items(req.items, allow_empty=True)
     return comparison.basket_summary(db, req.items)
+
+
+@router.post(
+    "/substitutes",
+    response_model=list[SubstituteSuggestion],
+    summary="Cheaper equivalents of basket items in a city (per liter / kg / unit)",
+)
+def basket_substitutes(req: BasketSubstitutesRequest, db: Session = Depends(get_db)):
+    """For each basket item, at most one equivalent product that is at least 15%
+    cheaper per unit. Items with no such product are simply absent from the
+    list. Validated like /compare: an empty basket is a 400, not an empty answer.
+
+    With `store_id` (send the comparison's winner) both products are priced at
+    that branch and only products it sells are offered, so a swap keeps the
+    basket buyable there. Without it, prices are the cheapest in the city."""
+    _validate_items(req.items)
+    return substitutes.find_substitutes(
+        db, req.city, [it.product_id for it in req.items], store_id=req.store_id
+    )
