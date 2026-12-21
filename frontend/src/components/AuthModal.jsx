@@ -48,8 +48,8 @@ function ProviderButton({ children, mark, dark = false, disabled = false, onClic
       title={disabled ? 'עדיין לא זמין — נדרשת הגדרת מפתחות אצל הספק' : undefined}
       className={`flex w-full items-center justify-center gap-2.5 rounded-full border py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
         dark
-          ? 'border-slate-900 bg-slate-900 text-white hover:enabled:bg-slate-800'
-          : 'border-slate-200 bg-white text-slate-700 hover:enabled:bg-slate-50'
+          ? 'border-ink bg-ink text-white hover:enabled:bg-ink'
+          : 'border-line bg-white text-ink hover:enabled:bg-wash'
       }`}
     >
       {mark}
@@ -97,12 +97,12 @@ function GoogleButton({ onCredential, onError }) {
 function Field({ icon: Icon, ...props }) {
   return (
     <label className="relative block">
-      <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-slate-400">
+      <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-mute">
         <Icon size={17} />
       </span>
       <input
         {...props}
-        className="w-full rounded-2xl border border-slate-200 bg-white py-3 pr-11 pl-4 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
+        className="w-full rounded-[12px] border border-line bg-white py-3 pr-11 pl-4 text-ink outline-none transition placeholder:text-mute focus:border-ink focus:ring-4 focus:ring-ink/10"
       />
     </label>
   )
@@ -200,32 +200,32 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
       <button
         aria-label="סגירה"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-slate-900/60 backdrop-blur-sm"
+        className="absolute inset-0 cursor-default bg-ink/60 backdrop-blur-sm"
       />
 
       <div
         role="dialog"
         aria-modal="true"
         aria-label={isSignUp ? 'הרשמה' : 'התחברות'}
-        className="animate-in relative w-full max-w-sm overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl"
+        className="animate-in relative w-full max-w-sm overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-[18px]"
       >
         <div className="flex justify-center pt-2.5 sm:hidden">
-          <span className="h-1.5 w-10 rounded-full bg-slate-200" />
+          <span className="h-1.5 w-10 rounded-full bg-line" />
         </div>
 
         <button
           onClick={onClose}
           aria-label="סגירה"
-          className="absolute left-3 top-3 rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+          className="absolute left-3 top-3 rounded-xl p-2 text-mute transition hover:bg-line hover:text-ink-soft"
         >
           <X size={19} />
         </button>
 
         <div className="px-6 pb-6 pt-5">
-          <h2 className="text-xl font-black tracking-tight text-slate-800">
+          <h2 className="text-xl font-black tracking-tight text-ink">
             {isSignUp ? 'יצירת חשבון' : 'התחברות'}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-ink-soft">
             {isSignUp ? 'כדי לשמור סלים ולחזור אליהם בכל מכשיר.' : 'שמחים שחזרתם.'}
           </p>
 
@@ -242,9 +242,9 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
           </div>
 
           <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-slate-200" />
-            <span className="text-xs font-medium text-slate-400">או</span>
-            <span className="h-px flex-1 bg-slate-200" />
+            <span className="h-px flex-1 bg-line" />
+            <span className="text-xs font-medium text-mute">או</span>
+            <span className="h-px flex-1 bg-line" />
           </div>
 
           <form onSubmit={submit} className="space-y-2.5">
@@ -283,7 +283,7 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
             />
 
             {isSignUp && (
-              <p className="px-1 text-xs text-slate-400">
+              <p className="px-1 text-xs text-mute">
                 לפחות 8 תווים. אות בעברית נחשבת כשניים, עד 72.
               </p>
             )}
@@ -297,21 +297,21 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
             <button
               type="submit"
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-500 py-3.5 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-emerald-600/40 disabled:translate-y-0 disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
+              className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-ink py-3.5 font-semibold text-white transition-colors hover:bg-ink-soft disabled:opacity-60"
             >
               {busy && <Loader2 size={17} className="animate-spin" />}
               {isSignUp ? 'הרשמה' : 'התחברות'}
             </button>
           </form>
 
-          <p className="mt-4 text-center text-sm text-slate-500">
+          <p className="mt-4 text-center text-sm text-ink-soft">
             {isSignUp ? 'כבר יש לכם חשבון?' : 'אין לכם חשבון עדיין?'}{' '}
             <button
               onClick={() => {
                 setMode(isSignUp ? 'signin' : 'signup')
                 setError('')
               }}
-              className="font-bold text-emerald-600 transition hover:text-emerald-700"
+              className="font-semibold text-ink underline underline-offset-2 transition hover:text-ink-soft"
             >
               {isSignUp ? 'התחברו' : 'הירשמו'}
             </button>

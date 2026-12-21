@@ -75,25 +75,25 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
       <button
         aria-label="סגירת הסורק"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-slate-900/70 backdrop-blur-sm"
+        className="absolute inset-0 cursor-default bg-ink/70 backdrop-blur-sm"
       />
 
       <div
         role="dialog"
         aria-modal="true"
         aria-label="סריקת ברקוד"
-        className="animate-in relative flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl"
+        className="animate-in relative flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-[18px]"
       >
         {/* Grab handle. Purely affordance — the sheet is not draggable, but its
             absence is the first thing that makes a bottom sheet feel like a web
             page rather than an app. */}
         <div className="flex justify-center pt-2.5 sm:hidden">
-          <span className="h-1.5 w-10 rounded-full bg-slate-200" />
+          <span className="h-1.5 w-10 rounded-full bg-line" />
         </div>
 
         <header className="flex items-center justify-between px-5 pb-3 pt-3">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
-            <Barcode size={20} className="text-emerald-600" />
+          <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+            <Barcode size={20} className="text-ink" />
             סריקת ברקוד
             {addedCount > 0 && (
               <span
@@ -101,7 +101,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
                 // increment, so the badge visibly ticks instead of silently
                 // changing a digit while the shopper is looking at the shelf.
                 key={addedCount}
-                className="animate-in rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm font-bold text-emerald-700"
+                className="animate-in rounded-full bg-ink px-2.5 py-0.5 text-sm font-semibold text-white"
               >
                 {addedCount} בסל
               </span>
@@ -116,7 +116,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
                 className={`rounded-xl p-2 transition ${
                   torchOn
                     ? 'bg-amber-100 text-amber-600'
-                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600'
+                    : 'text-mute hover:bg-line hover:text-ink-soft'
                 }`}
               >
                 <Flashlight size={18} />
@@ -125,14 +125,14 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
             <button
               onClick={onClose}
               aria-label="סגירה"
-              className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+              className="rounded-xl p-2 text-mute transition hover:bg-line hover:text-ink-soft"
             >
               <X size={20} />
             </button>
           </div>
         </header>
 
-        <div className="relative mx-4 mb-4 aspect-[4/3] overflow-hidden rounded-2xl bg-slate-900">
+        <div className="relative mx-4 mb-4 aspect-[4/3] overflow-hidden rounded-[12px] bg-ink">
           {/* The element stays mounted across every status so the ref is
               attached before the stream arrives — assigning srcObject to a node
               that React has not rendered yet is a silent black rectangle. */}
@@ -149,7 +149,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
           {live && <Viewfinder paused={status === ScannerStatus.PAUSED} />}
 
           {status === ScannerStatus.STARTING && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-300">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-mute">
               <Loader2 size={26} className="animate-spin" />
               <p className="text-sm">מפעיל את המצלמה…</p>
             </div>
@@ -157,11 +157,11 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
 
           {fallback && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-slate-300">
+              <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-white/10 text-mute">
                 <fallback.icon size={24} />
               </span>
               <p className="font-semibold text-white">{fallback.title}</p>
-              <p className="text-sm leading-relaxed text-slate-400">{fallback.body}</p>
+              <p className="text-sm leading-relaxed text-mute">{fallback.body}</p>
             </div>
           )}
         </div>
@@ -170,7 +170,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
             scanning continues — and offer the way out, since the shopper is
             now the one who decides when the run is over. */}
         <div className="px-6 pb-5 text-center">
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-mute">
             {status === ScannerStatus.PAUSED
               ? 'רגע…'
               : live
@@ -182,7 +182,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
           {addedCount > 0 && (
             <button
               onClick={onClose}
-              className="mt-3 w-full rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-500 py-3 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-emerald-600/40"
+              className="mt-3 w-full rounded-[12px] bg-ink py-3 font-semibold text-white transition-colors hover:bg-ink-soft disabled:opacity-60"
             >
               סיימתי
             </button>
@@ -205,14 +205,14 @@ function Viewfinder({ paused }) {
   const corner = 'absolute h-7 w-7 border-white/90'
   return (
     <div className="pointer-events-none absolute inset-0">
-      <div className="absolute inset-x-0 top-0 h-[22%] bg-slate-900/55" />
-      <div className="absolute inset-x-0 bottom-0 h-[22%] bg-slate-900/55" />
-      <div className="absolute inset-y-[22%] left-0 w-[8%] bg-slate-900/55" />
-      <div className="absolute inset-y-[22%] right-0 w-[8%] bg-slate-900/55" />
+      <div className="absolute inset-x-0 top-0 h-[22%] bg-ink/55" />
+      <div className="absolute inset-x-0 bottom-0 h-[22%] bg-ink/55" />
+      <div className="absolute inset-y-[22%] left-0 w-[8%] bg-ink/55" />
+      <div className="absolute inset-y-[22%] right-0 w-[8%] bg-ink/55" />
 
       <div
         className={`absolute inset-x-[8%] inset-y-[22%] rounded-xl ring-2 transition-colors duration-200 ${
-          paused ? 'ring-emerald-400' : 'ring-white/25'
+          paused ? 'ring-tag' : 'ring-white/25'
         }`}
       >
         <span className={`${corner} left-0 top-0 rounded-tl-xl border-l-[3px] border-t-[3px]`} />
@@ -223,7 +223,7 @@ function Viewfinder({ paused }) {
         {/* Hidden while paused: a line still sweeping after a successful read
             says "still looking", which is the opposite of what just happened. */}
         {!paused && (
-          <span className="scan-sweep absolute inset-x-3 top-0 h-0.5 rounded-full bg-emerald-400/90 shadow-[0_0_12px_2px_rgba(52,211,153,0.7)]" />
+          <span className="scan-sweep absolute inset-x-3 top-0 h-0.5 rounded-full bg-tag shadow-[0_0_12px_2px_rgba(255,214,10,0.7)]" />
         )}
       </div>
     </div>

@@ -109,9 +109,10 @@ export default function ProfileMenu({
     return (
       <button
         onClick={onSignInClick}
-        className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-emerald-300 hover:text-emerald-700"
+        aria-label="התחברות"
+        className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition-colors hover:border-ink"
       >
-        <UserCircle2 size={18} className="text-slate-400" />
+        <UserCircle2 size={18} className="text-ink-soft" aria-hidden="true" />
         <span className="hidden sm:inline">התחברות</span>
       </button>
     )
@@ -124,7 +125,7 @@ export default function ProfileMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="החשבון שלי"
-        className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5"
+        className="grid h-10 w-10 place-items-center rounded-full bg-ink font-semibold text-white transition-colors hover:bg-ink-soft"
       >
         {initials(user)}
       </button>
@@ -134,35 +135,35 @@ export default function ProfileMenu({
           role="menu"
           // Anchored to the left edge: the header is RTL, so the avatar sits at
           // the visual left and a right-anchored panel would run off-screen.
-          className="animate-in absolute left-0 z-40 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-2xl ring-1 ring-slate-900/5"
+          className="animate-in absolute left-0 z-40 mt-2 w-80 overflow-hidden rounded-[12px] border border-line/70 bg-white shadow-2xl ring-1 ring-ink/5"
         >
-          <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500">
+          <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-line text-ink-soft">
               <User size={17} />
             </span>
             <span className="min-w-0">
               {user.display_name && (
-                <span className="block truncate font-bold text-slate-800">
+                <span className="block truncate font-bold text-ink">
                   {user.display_name}
                 </span>
               )}
-              <span className="block truncate text-xs text-slate-400" dir="ltr">
+              <span className="block truncate text-xs text-mute" dir="ltr">
                 {user.email}
               </span>
             </span>
           </div>
 
           <div className="max-h-80 overflow-auto px-2 py-2">
-            <p className="px-2 pb-1.5 pt-1 text-xs font-bold text-slate-400">הסלים השמורים שלי</p>
+            <p className="px-2 pb-1.5 pt-1 text-xs font-bold text-mute">הסלים השמורים שלי</p>
 
             {error && <p className="px-2 py-2 text-sm text-rose-600">{error}</p>}
 
             {carts === null && !error && (
-              <p className="px-2 py-3 text-sm text-slate-400">טוען…</p>
+              <p className="px-2 py-3 text-sm text-mute">טוען…</p>
             )}
 
             {carts?.length === 0 && (
-              <p className="px-2 py-3 text-sm leading-relaxed text-slate-400">
+              <p className="px-2 py-3 text-sm leading-relaxed text-mute">
                 עדיין אין סלים שמורים. מלאו סל ולחצו «שמור סל קניות».
               </p>
             )}
@@ -170,23 +171,23 @@ export default function ProfileMenu({
             {carts?.map((cart) => (
               <div
                 key={cart.id}
-                className="group flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-slate-50"
+                className="group flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-wash"
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-wash text-ink">
                   <ShoppingBasket size={17} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-slate-800">
+                  <span className="block truncate text-sm font-semibold text-ink">
                     {cart.cart_name}
                   </span>
-                  <span className="block truncate text-xs text-slate-400">
+                  <span className="block truncate text-xs text-mute">
                     {cart.item_count} מוצרים · {relativeTime(cart.updated_at)}
                   </span>
                 </span>
                 <button
                   onClick={() => handleLoad(cart)}
                   disabled={busyId === cart.id}
-                  className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                  className="shrink-0 rounded-lg bg-ink px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-ink-soft disabled:opacity-50"
                 >
                   טען סל
                 </button>
@@ -194,7 +195,7 @@ export default function ProfileMenu({
                   onClick={() => handleDelete(cart)}
                   disabled={busyId === cart.id}
                   aria-label={`מחיקת ${cart.cart_name}`}
-                  className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-50 hover:text-rose-500 disabled:opacity-50"
+                  className="shrink-0 rounded-lg p-1.5 text-mute transition hover:bg-rose-50 hover:text-rose-500 disabled:opacity-50"
                 >
                   <Trash2 size={15} />
                 </button>
@@ -207,7 +208,7 @@ export default function ProfileMenu({
               setOpen(false)
               onSignOut()
             }}
-            className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-3 text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-rose-600"
+            className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-sm font-semibold text-ink-soft transition hover:bg-wash hover:text-rose-600"
           >
             <LogOut size={16} />
             התנתקות

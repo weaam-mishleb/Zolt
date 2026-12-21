@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'react'
-import { BookmarkPlus } from 'lucide-react'
+import { BookmarkPlus, Minus, Plus, ShoppingBasket, X } from 'lucide-react'
 import CityCombobox from './CityCombobox.jsx'
 import ProductImage from './ProductImage.jsx'
 
+/**
+ * The basket: city, items, and the one button that matters.
+ *
+ * The button always names the next step instead of sitting greyed out: with an
+ * empty basket it says to add products, with no city it takes the shopper to
+ * the city field, and once both are there it says where it will compare.
+ *
+ * `variant="sheet"` renders it bare, for the mobile bottom sheet that supplies
+ * its own surface.
+ */
 export default function BasketSidebar({
   items,
   cities,
@@ -17,110 +27,131 @@ export default function BasketSidebar({
   comparing,
   onSaveCart,
   savingCart = false,
+  variant = 'aside',
 }) {
   const count = items.reduce((sum, it) => sum + it.quantity, 0)
+  const cityInputId = `city-input-${variant}`
+  const sheet = variant === 'sheet'
+
+  let cta = { label: `השוואת מחירים ב${city}`, onClick: onCompare, disabled: comparing }
+  if (comparing) cta = { label: 'משווה מחירים…', disabled: true }
+  else if (!items.length) cta = { label: 'הוסיפו מוצרים כדי להשוות', disabled: true }
+  else if (!city)
+    cta = {
+      label: 'בחרו עיר להשוואה',
+      onClick: () => document.getElementById(cityInputId)?.focus(),
+      disabled: false,
+    }
+
+  const body = (
+    <>
+      <div className="mb-4 flex items-baseline justify-between">
+        <h2 className="text-lg font-bold">הסל שלי</h2>
+        <span className="num text-sm text-mute">
+          {count === 0 ? 'ריק' : count === 1 ? 'פריט אחד' : `${count} פריטים`}
+        </span>
+      </div>
+
+      <label htmlFor={cityInputId} className="mb-1.5 block text-sm font-medium text-ink-soft">
+        עיר
+      </label>
+      <CityCombobox cities={cities} value={city} onChange={onCityChange} inputId={cityInputId} />
+
+      {items.length === 0 ? (
+        <div className="mt-4 flex flex-col items-center rounded-[10px] border border-dashed border-line px-4 py-7 text-center">
+          <ShoppingBasket size={28} strokeWidth={1.6} className="text-mute" aria-hidden="true" />
+          <p className="mt-2 text-sm text-ink-soft">חפשו מוצר או סרקו ברקוד, והוא יופיע כאן.</p>
+        </div>
+      ) : (
+        <ul className={`mt-4 divide-y divide-line border-y border-line px-0.5 ${sheet ? '' : 'max-h-[46vh] overflow-y-auto'}`}>
+          {items.map(({ product, quantity }) => (
+            <li key={product.id} className="flex items-center gap-2.5 py-2">
+              <ProductImage
+                barcode={product.barcode}
+                name={product.name}
+                manufacturer={product.manufacturer}
+                unitOfMeasure={product.unit_of_measure}
+                isWeighted={product.is_weighted}
+                size="sm"
+                className="ring-1 ring-line"
+              />
+              <span className="min-w-0 flex-1 text-sm leading-snug text-ink line-clamp-2">{product.name}</span>
+              <div className="flex shrink-0 items-center rounded-full border border-line bg-white">
+                <button
+                  type="button"
+                  onClick={() => onDec(product.id)}
+                  aria-label={quantity > 1 ? `פחות ${product.name}` : `הסרת ${product.name}`}
+                  className="grid h-8 w-8 place-items-center rounded-full text-ink-soft transition-colors hover:bg-wash"
+                >
+                  <Minus size={14} aria-hidden="true" />
+                </button>
+                <QuantityInput value={quantity} onChange={(n) => onSetQty(product.id, n)} />
+                <button
+                  type="button"
+                  onClick={() => onInc(product.id)}
+                  aria-label={`עוד ${product.name}`}
+                  className="grid h-8 w-8 place-items-center rounded-full text-ink transition-colors hover:bg-wash"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => onRemove(product.id)}
+                aria-label={`הסרת ${product.name}`}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-mute transition-colors hover:bg-alert-soft hover:text-alert"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <button
+        type="button"
+        onClick={cta.onClick}
+        disabled={cta.disabled}
+        className="mt-4 w-full rounded-[10px] bg-ink py-3.5 font-semibold text-white transition-colors hover:bg-ink-soft disabled:cursor-not-allowed disabled:bg-wash disabled:text-mute"
+      >
+        {cta.label}
+      </button>
+
+      {items.length > 0 && (
+        <div className="mt-2 flex items-center justify-between text-sm">
+          {/* Only for signed-in shoppers: App passes no handler otherwise, so
+              there is no button promising to save something that would need an
+              account first. */}
+          {onSaveCart ? (
+            <button
+              type="button"
+              onClick={onSaveCart}
+              disabled={savingCart}
+              className="flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 font-medium text-ink transition-colors hover:bg-wash disabled:opacity-50"
+            >
+              <BookmarkPlus size={16} aria-hidden="true" />
+              {savingCart ? 'שומר…' : 'שמירת הסל'}
+            </button>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={onClear}
+            className="rounded-[8px] px-2 py-1.5 text-mute transition-colors hover:bg-alert-soft hover:text-alert"
+          >
+            ריקון הסל
+          </button>
+        </div>
+      )}
+    </>
+  )
+
+  if (sheet) return body
 
   return (
-    <aside className="lg:sticky lg:top-24 lg:self-start">
-      <div className="rounded-3xl border border-white/70 bg-white/80 p-6 shadow-lg shadow-slate-900/[0.06] ring-1 ring-slate-900/5 backdrop-blur-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
-            <span>🛒</span> הסל שלי
-          </h2>
-          <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-700">
-            {count} פריטים
-          </span>
-        </div>
-
-        <label className="mb-1.5 block text-sm font-medium text-slate-600">עיר להשוואה</label>
-        <CityCombobox cities={cities} value={city} onChange={onCityChange} />
-
-        <div className="my-4 h-px bg-slate-100" />
-
-        {items.length === 0 ? (
-          <div className="py-8 text-center">
-            <div className="text-3xl opacity-60">🧺</div>
-            <p className="mt-2 text-sm text-slate-400">הסל ריק — חפשו מוצרים והוסיפו אותם</p>
-          </div>
-        ) : (
-          <ul className="mb-3 space-y-2">
-            {items.map(({ product, quantity }) => (
-              <li
-                key={product.id}
-                className="group flex items-center gap-2 rounded-2xl bg-slate-50/70 p-2 ring-1 ring-slate-200/50 transition hover:bg-white hover:shadow-sm hover:ring-slate-200"
-              >
-                <button
-                  onClick={() => onRemove(product.id)}
-                  title="הסר"
-                  className="shrink-0 rounded-lg px-2 py-1 text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
-                >
-                  ✕
-                </button>
-                <ProductImage
-                  barcode={product.barcode}
-                  name={product.name}
-                  manufacturer={product.manufacturer}
-                  unitOfMeasure={product.unit_of_measure}
-                  isWeighted={product.is_weighted}
-                  size="sm"
-                  className="ring-1 ring-slate-200/70"
-                />
-                <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{product.name}</span>
-                <div className="flex shrink-0 items-center gap-1 rounded-full bg-white p-0.5 ring-1 ring-slate-200">
-                  <button
-                    onClick={() => onDec(product.id)}
-                    className="grid h-7 w-7 place-items-center rounded-full text-slate-600 transition hover:bg-slate-100"
-                  >
-                    −
-                  </button>
-                  <QuantityInput value={quantity} onChange={(n) => onSetQty(product.id, n)} />
-                  <button
-                    onClick={() => onInc(product.id)}
-                    className="grid h-7 w-7 place-items-center rounded-full text-emerald-600 transition hover:bg-emerald-50"
-                  >
-                    +
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* Only for signed-in shoppers: App passes no handler otherwise, so
-            there is no button promising to save something that would need an
-            account first. */}
-        {items.length > 0 && onSaveCart && (
-          <button
-            onClick={onSaveCart}
-            disabled={savingCart}
-            className="mb-2.5 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 py-2.5 text-sm font-bold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
-          >
-            <BookmarkPlus size={16} />
-            {savingCart ? 'שומר…' : 'שמור סל קניות'}
-          </button>
-        )}
-
-        {items.length > 0 && (
-          <button
-            onClick={onClear}
-            className="mb-3 w-full text-xs text-slate-400 transition hover:text-rose-500"
-          >
-            נקה סל
-          </button>
-        )}
-
-        <button
-          onClick={onCompare}
-          disabled={!items.length || !city || comparing}
-          className="w-full rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-500 py-3.5 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-emerald-600/40 disabled:translate-y-0 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
-        >
-          {comparing ? 'משווה…' : 'השוו מחירים'}
-        </button>
-
-        {!city && items.length > 0 && (
-          <p className="mt-2 text-center text-xs text-slate-400">בחרו עיר כדי להשוות</p>
-        )}
-      </div>
+    <aside className="lg:sticky lg:top-20 lg:self-start">
+      <div className="rounded-[var(--radius-card)] border border-line bg-white p-5">{body}</div>
     </aside>
   )
 }
@@ -162,7 +193,7 @@ function QuantityInput({ value, onChange }) {
       onBlur={handleBlur}
       onFocus={(e) => e.target.select()}
       aria-label="כמות"
-      className="w-9 rounded-md bg-transparent text-center text-sm font-bold text-slate-800 outline-none transition focus:bg-slate-100"
+      className="num w-8 rounded-md bg-transparent text-center text-sm font-semibold text-ink outline-none transition focus:bg-wash"
     />
   )
 }

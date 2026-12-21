@@ -17,11 +17,8 @@ import PromotionBadge, { promoLabel } from './PromotionBadge.jsx'
  *   }
  */
 
-const ils = new Intl.NumberFormat('he-IL', {
-  style: 'currency',
-  currency: 'ILS',
-  maximumFractionDigits: 2,
-})
+import { ils } from '../Price.jsx'
+import ChainLogo from '../ChainLogo.jsx'
 
 /** Original price struck through + the price actually paid. */
 export function PriceWithDiscount({ original, final, className = '' }) {
@@ -33,11 +30,11 @@ export function PriceWithDiscount({ original, final, className = '' }) {
     <span className={`inline-flex items-baseline gap-1.5 ${className}`}>
       {/* <s> carries the "no longer valid" meaning for assistive tech, and the
           sr-only labels stop a screen reader announcing two bare numbers. */}
-      <s className="text-xs tabular-nums text-slate-400 decoration-rose-400/70">
+      <s className="text-xs tabular-nums text-mute decoration-alert/60">
         <span className="sr-only">מחיר מקורי </span>
         {ils.format(original)}
       </s>
-      <span className="font-bold tabular-nums text-violet-700">
+      <span className="rounded-[3px] bg-tag px-1 font-bold tabular-nums text-ink">
         <span className="sr-only">מחיר לאחר הנחה </span>
         {ils.format(final)}
       </span>
@@ -54,8 +51,8 @@ export function CartLineRow({ item }) {
   if (!item?.found) {
     return (
       <li className="flex items-center justify-between gap-3 py-2.5">
-        <span className="min-w-0 truncate text-slate-400 line-through">{item?.name}</span>
-        <span className="shrink-0 rounded-md bg-amber-100/80 px-2 py-0.5 text-xs font-semibold text-amber-700">
+        <span className="min-w-0 truncate text-mute line-through">{item?.name}</span>
+        <span className="shrink-0 rounded-[var(--radius-tag)] bg-alert-soft px-2 py-0.5 text-xs font-semibold text-alert">
           חסר בסניף
         </span>
       </li>
@@ -66,16 +63,16 @@ export function CartLineRow({ item }) {
     <li className="flex items-start justify-between gap-3 py-2.5">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate font-medium text-slate-700">{item.name}</span>
+          <span className="truncate font-medium text-ink">{item.name}</span>
           {item.quantity > 1 && (
-            <span className="shrink-0 text-xs text-slate-400">× {item.quantity}</span>
+            <span className="num shrink-0 text-xs text-mute">× {item.quantity}</span>
           )}
           {item.applied_promotion && (
             <PromotionBadge promo={item.applied_promotion} size="xs" />
           )}
         </div>
         {item.applied_promotion?.description && (
-          <p className="mt-0.5 truncate text-[11px] text-slate-400">
+          <p className="mt-0.5 truncate text-[11px] text-mute">
             {item.applied_promotion.description}
           </p>
         )}
@@ -105,29 +102,21 @@ export default function CartBreakdown({ store, products = [] }) {
 
   return (
     <section
-      className="animate-in rounded-3xl border border-slate-200/70 bg-white p-5 shadow-sm ring-1 ring-slate-900/5"
-      aria-label="פירוט הסל"
+      className="rounded-[var(--radius-card)] border border-line bg-white p-4 sm:p-5"
+      aria-label="הקבלה בסניף הזול"
     >
-      {/* Header — store identity + the headline number */}
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+      {/* The tag above already names the branch and the total; this is the
+          receipt behind it, so its header only says whose receipt it is. */}
+      <header className="flex items-center gap-3 border-b border-line pb-3">
+        <ChainLogo chainId={store.chain_id} name={store.chain_name} size={36} />
         <div className="min-w-0">
-          <h3 className="truncate text-lg font-black text-slate-800">
-            {store.chain_name} · {store.store_name}
-          </h3>
-          {store.address && <p className="mt-0.5 text-xs text-slate-400">📍 {store.address}</p>}
-        </div>
-        <div className="text-left">
-          <div className="text-2xl font-black text-emerald-700">{ils.format(store.total)}</div>
-          {hasSavings && (
-            <div className="mt-0.5 text-xs font-semibold text-violet-600">
-              חסכת {ils.format(savings)}
-            </div>
-          )}
+          <h3 className="font-semibold">הקבלה ב{store.chain_name}</h3>
+          <p className="mt-0.5 text-[13px] text-mute">כל מוצר והמחיר שתשלמו עליו, כולל מבצעים</p>
         </div>
       </header>
 
       {/* Per-line detail — this is the "show your work" part */}
-      <ul className="divide-y divide-slate-100">
+      <ul className="divide-y divide-line">
         {(store.items ?? []).map((item) => (
           <CartLineRow
             key={item.product_id}
@@ -138,8 +127,8 @@ export default function CartBreakdown({ store, products = [] }) {
 
       {/* Applied promotions — named, with the saving each one produced */}
       {promos.length > 0 && (
-        <div className="mt-3 rounded-2xl bg-violet-50/60 p-3 ring-1 ring-violet-100">
-          <p className="mb-2 text-xs font-semibold text-violet-800">
+        <div className="mt-3 rounded-[var(--radius-tag)] bg-tag-soft p-3">
+          <p className="mb-2 text-xs font-semibold text-ink">
             {promos.length} מבצעים הוחלו על הסל
           </p>
           <ul className="space-y-1.5">
@@ -147,10 +136,10 @@ export default function CartBreakdown({ store, products = [] }) {
               <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex min-w-0 items-center gap-2">
                   <PromotionBadge promo={p} size="xs" />
-                  <span className="truncate text-slate-500">{p.description}</span>
+                  <span className="truncate text-ink-soft">{p.description}</span>
                 </span>
                 {p.savings > 0 && (
-                  <span className="shrink-0 font-semibold tabular-nums text-violet-700">
+                  <span className="shrink-0 font-semibold tabular-nums text-save">
                     −{ils.format(p.savings)}
                   </span>
                 )}
@@ -161,20 +150,20 @@ export default function CartBreakdown({ store, products = [] }) {
       )}
 
       {/* Totals — base → discounts → paid. The arithmetic must be visible. */}
-      <dl className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-sm">
-        <div className="flex justify-between text-slate-500">
+      <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-sm">
+        <div className="flex justify-between text-ink-soft">
           <dt>מחיר לפני מבצעים</dt>
           <dd className="tabular-nums">{ils.format(base)}</dd>
         </div>
         {hasSavings && (
-          <div className="flex justify-between font-medium text-violet-700">
+          <div className="flex justify-between font-medium text-save">
             <dt>סך ההנחות</dt>
             <dd className="tabular-nums">−{ils.format(savings)}</dd>
           </div>
         )}
-        <div className="flex justify-between border-t border-slate-100 pt-1.5 text-base font-black text-slate-800">
+        <div className="flex justify-between border-t border-line pt-1.5 text-base font-bold text-ink">
           <dt>סה״כ לתשלום</dt>
-          <dd className="tabular-nums text-emerald-700">{ils.format(store.total)}</dd>
+          <dd className="tabular-nums">{ils.format(store.total)}</dd>
         </div>
       </dl>
 
@@ -182,9 +171,9 @@ export default function CartBreakdown({ store, products = [] }) {
           Shown only when a promotion actually applied, so a plain receipt is
           not cluttered with a disclaimer about something that did not happen. */}
       {promos.length > 0 && (
-        <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-3 text-[11px] leading-relaxed text-mute">
           המחירים והמבצעים מבוססים על הקבצים שהרשתות מפרסמות. ייתכנו מבצעי מועדון או תנאים
-          נוספים שאינם משתקפים כאן — כדאי לאמת בקופה.
+          נוספים שלא מופיעים כאן, כדאי לוודא בקופה.
         </p>
       )}
     </section>

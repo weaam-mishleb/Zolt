@@ -37,7 +37,7 @@ const ICONS = {
   health: <Svg><path d="M12 20c0-5 2.5-8.5 7-9.5-.5 5-3.5 8-7 9.5ZM12 20c0-4-2-6.8-5.5-7.7C7 16 9 18.7 12 20ZM12 20v-3" {...ST} /></Svg>,
 }
 
-export default function DiscoveryView({ onAdd }) {
+export default function DiscoveryView({ onAdd, basketQty = {} }) {
   const [categories, setCategories] = useState(null)
   const [expanded, setExpanded] = useState(null)
 
@@ -59,10 +59,10 @@ export default function DiscoveryView({ onAdd }) {
       <div className="mt-10 space-y-7" aria-hidden="true">
         {[0, 1].map((i) => (
           <div key={i}>
-            <div className="mb-3 h-6 w-44 animate-pulse rounded-lg bg-slate-200/70" />
+            <div className="mb-3 h-6 w-44 animate-pulse rounded-[6px] bg-wash" />
             <div className="-mx-4 flex gap-3 overflow-hidden px-4">
               {[0, 1, 2, 3, 4].map((j) => (
-                <div key={j} className="h-[190px] w-[132px] shrink-0 animate-pulse rounded-2xl bg-slate-200/60" />
+                <div key={j} className="h-[206px] w-[140px] shrink-0 animate-pulse rounded-[12px] bg-wash" />
               ))}
             </div>
           </div>
@@ -74,8 +74,8 @@ export default function DiscoveryView({ onAdd }) {
 
   return (
     <div className="mt-10">
-      <h2 className="mb-1 text-2xl font-black tracking-tight text-slate-800">מה קונים היום?</h2>
-      <p className="mb-6 text-sm text-slate-500">המוצרים הנפוצים ביותר, לפי מחלקה</p>
+      <h2 className="font-display text-[2.6rem] font-bold leading-none">מה קונים השבוע?</h2>
+      <p className="mb-6 mt-1 text-sm text-ink-soft">המוצרים שנמכרים בהכי הרבה סניפים, לפי מחלקה</p>
       {categories.map((c) => (
         <CategoryCarousel
           key={c.slug}
@@ -83,6 +83,7 @@ export default function DiscoveryView({ onAdd }) {
           icon={ICONS[c.slug]}
           products={c.products}
           onAdd={onAdd}
+          basketQty={basketQty}
           onShowMore={() => setExpanded(c)}
         />
       ))}
@@ -91,6 +92,7 @@ export default function DiscoveryView({ onAdd }) {
           slug={expanded.slug}
           title={expanded.title}
           onAdd={onAdd}
+          basketQty={basketQty}
           onClose={() => setExpanded(null)}
         />
       )}

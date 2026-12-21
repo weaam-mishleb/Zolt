@@ -110,6 +110,16 @@ export function compareBasket(city, items) {
   return http('/basket/compare', { method: 'POST', body: JSON.stringify({ city, items }) })
 }
 
+// For each basket line, an equivalent product that is clearly cheaper per unit
+// in this city (POST /basket/substitutes). Best-effort: callers treat any
+// failure, including an API that does not have the route yet, as "none".
+// With `storeId` the backend prices both products at that branch and only offers
+// what it sells, so a swap never costs the basket its cheapest complete store.
+export function getSubstitutes(city, items, storeId = null) {
+  const body = storeId ? { city, items, store_id: storeId } : { city, items }
+  return http('/basket/substitutes', { method: 'POST', body: JSON.stringify(body) })
+}
+
 export function basketSummary(items) {
   return http('/basket/summary', { method: 'POST', body: JSON.stringify({ items }) })
 }

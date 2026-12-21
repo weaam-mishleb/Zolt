@@ -1,0 +1,66 @@
+import Price, { ils } from './Price.jsx'
+import ChainLogo from './ChainLogo.jsx'
+
+const storeLabel = (s) => s.store_name || `סניף ${s.store_id}`
+
+/**
+ * The winning basket, set as a shelf tag — the one loud element on the page.
+ *
+ * The fine print answers the two questions a shopper asks next: how much does
+ * this save me compared with the next branch, and compared with the country.
+ */
+export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAverage }) {
+  const vsRunnerUp = runnerUp ? runnerUp.total - winner.total : 0
+  const vsNational = nationalAverage != null ? nationalAverage - winner.total : 0
+
+  return (
+    <section
+      aria-label={`הסל הכי זול ב${city}`}
+      className="tag-land relative overflow-hidden rounded-[var(--radius-tag)] bg-tag text-ink shadow-[0_2px_0_var(--color-tag-deep),0_18px_30px_-18px_rgba(22,33,62,0.45)]"
+    >
+      <p className="bg-ink px-4 py-1.5 text-[13px] font-semibold text-tag sm:px-5">
+        הסל הכי זול ב{city}
+      </p>
+
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <ChainLogo chainId={winner.chain_id} name={winner.chain_name} size={44} />
+          <div className="min-w-0">
+            <p className="text-lg font-bold leading-tight sm:text-xl">{winner.chain_name}</p>
+            <p className="mt-0.5 truncate text-sm text-ink-soft">
+              {storeLabel(winner)}
+              {winner.address ? `, ${winner.address}` : ''}
+            </p>
+          </div>
+        </div>
+        <Price
+          value={winner.total}
+          srLabel="סך הכל"
+          className="font-display text-[4.5rem] font-bold tracking-tight sm:text-[5.5rem]"
+          agorotClassName="text-[0.5em]"
+        />
+      </div>
+
+      <div className="mx-4 mt-3 border-t-2 border-dashed border-ink/25 sm:mx-5" />
+
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-3.5 pt-2.5 text-[13px] font-medium sm:px-5">
+        {vsRunnerUp > 0.005 && (
+          <li>
+            <strong className="num font-bold">{ils.format(vsRunnerUp)}</strong> פחות מ{runnerUp.chain_name}
+          </li>
+        )}
+        {vsNational > 0.005 && (
+          <li>
+            <strong className="num font-bold">{ils.format(vsNational)}</strong> פחות מהממוצע הארצי
+          </li>
+        )}
+        {winner.total_savings > 0 && (
+          <li>
+            כולל <strong className="num font-bold">{ils.format(winner.total_savings)}</strong> הנחות מבצע
+          </li>
+        )}
+        <li className="text-ink-soft">{itemCount === 1 ? 'מוצר אחד' : `${itemCount} מוצרים`}</li>
+      </ul>
+    </section>
+  )
+}

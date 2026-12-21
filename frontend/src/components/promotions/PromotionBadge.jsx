@@ -1,44 +1,21 @@
 /**
  * Visual language for promotions.
  *
- * Each reward_kind gets its OWN colour + icon so a user can scan a long cart and
- * recognise deal types without reading: "1+1" should never look like "30% off".
- * The palette deliberately avoids emerald (reserved for "this store wins") and
- * amber (reserved for "item missing") so promotions never compete with the two
- * signals the comparison table already owns.
+ * Every deal is drawn as a small yellow shelf tag, because that is what a sale
+ * looks like in an Israeli aisle and what the shopper already scans for. The
+ * deal TYPE is carried by the label itself ("1+1", "3 ב-₪12", "20% הנחה"),
+ * which says it more precisely than a colour code a shopper has to learn.
  */
 
+const TAG = 'bg-tag text-ink shadow-[inset_0_-1px_0_var(--color-tag-deep)]'
+
 const KINDS = {
-  NTH_FREE: {
-    icon: '🎁',
-    label: 'מבצע כמותי',
-    className: 'bg-violet-50 text-violet-700 ring-violet-200',
-  },
-  BUNDLE_PRICE: {
-    icon: '📦',
-    label: 'מחיר מארז',
-    className: 'bg-sky-50 text-sky-700 ring-sky-200',
-  },
-  PCT_OFF: {
-    icon: '🏷️',
-    label: 'הנחה באחוזים',
-    className: 'bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200',
-  },
-  AMOUNT_OFF: {
-    icon: '💸',
-    label: 'הנחה בסכום',
-    className: 'bg-teal-50 text-teal-700 ring-teal-200',
-  },
-  FIXED_PRICE: {
-    icon: '🎯',
-    label: 'מחיר מבצע',
-    className: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-  },
-  UNKNOWN: {
-    icon: '✨',
-    label: 'מבצע',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200',
-  },
+  NTH_FREE: { label: 'מבצע כמותי', className: TAG },
+  BUNDLE_PRICE: { label: 'מחיר מארז', className: TAG },
+  PCT_OFF: { label: 'הנחה באחוזים', className: TAG },
+  AMOUNT_OFF: { label: 'הנחה בסכום', className: TAG },
+  FIXED_PRICE: { label: 'מחיר מבצע', className: TAG },
+  UNKNOWN: { label: 'מבצע', className: TAG },
 }
 
 /** Short human text for a promo — falls back to the feed description. */
@@ -62,6 +39,9 @@ export function promoLabel(promo) {
   }
 }
 
+// `showIcon` is accepted for callers written against the earlier emoji badges;
+// the tag shape now does that job.
+// eslint-disable-next-line no-unused-vars
 export default function PromotionBadge({ promo, size = 'sm', showIcon = true }) {
   if (!promo) return null
   const kind = KINDS[promo.reward_kind] || KINDS.UNKNOWN
@@ -69,12 +49,11 @@ export default function PromotionBadge({ promo, size = 'sm', showIcon = true }) 
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full font-semibold ring-1 ${kind.className} ${sizing}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-tag)] font-semibold ${kind.className} ${sizing}`}
       /* The description is the raw feed text — surface it on hover as the
          source of truth, but never rely on it for the price itself. */
       title={promo.description || kind.label}
     >
-      {showIcon && <span aria-hidden="true">{kind.icon}</span>}
       <span>{promoLabel(promo)}</span>
       <span className="sr-only">({kind.label})</span>
     </span>

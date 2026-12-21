@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ScanBarcode } from 'lucide-react'
+import { Plus, ScanBarcode, Search } from 'lucide-react'
 import { searchProducts } from '../api'
 import ProductImage from './ProductImage.jsx'
 import { useDebounce } from '../hooks/useDebounce'
@@ -65,19 +65,23 @@ export default function SearchBar({ onAdd, onScanClick }) {
   return (
     <div ref={boxRef} className="relative">
       <div className="relative">
-        <span className="pointer-events-none absolute inset-y-0 right-5 flex items-center text-xl text-slate-400">
-          🔍
-        </span>
+        <Search
+          size={20}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-4 my-auto text-mute"
+        />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => (results.length || error) && setOpen(true)}
-          placeholder="חפשו מוצר..."
-          className="w-full rounded-2xl border border-slate-200/70 bg-white py-4 pr-14 pl-24 text-lg shadow-lg shadow-slate-900/5 outline-none ring-1 ring-slate-900/[0.03] transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
+          placeholder="חלב, במבה, קפה…"
+          aria-label="חיפוש מוצר"
+          enterKeyHint="search"
+          className="w-full rounded-[var(--radius-card)] border-2 border-ink bg-white py-3.5 pr-12 pl-20 text-lg text-ink outline-none transition placeholder:text-mute focus:shadow-[0_0_0_4px_rgba(22,33,62,0.12)] focus-visible:outline-none"
         />
         {loading && (
-          <span className="absolute inset-y-0 left-16 flex items-center text-sm text-slate-400">
-            טוען…
+          <span className="absolute inset-y-0 left-16 flex items-center text-sm text-mute" aria-live="polite">
+            מחפש…
           </span>
         )}
 
@@ -91,7 +95,7 @@ export default function SearchBar({ onAdd, onScanClick }) {
             onClick={onScanClick}
             aria-label="סריקת ברקוד"
             title="סריקת ברקוד"
-            className="absolute inset-y-2 left-2 flex aspect-square items-center justify-center rounded-xl bg-gradient-to-l from-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-600/40 active:translate-y-0"
+            className="absolute inset-y-2 left-2 flex aspect-square items-center justify-center rounded-[10px] bg-ink text-white transition-colors hover:bg-ink-soft"
           >
             <ScanBarcode size={21} strokeWidth={2.2} />
           </button>
@@ -99,13 +103,13 @@ export default function SearchBar({ onAdd, onScanClick }) {
       </div>
 
       {open && (results.length > 0 || error) && (
-        <ul className="animate-in absolute z-20 mt-2 max-h-96 w-full overflow-auto rounded-2xl border border-slate-200/70 bg-white p-2 shadow-xl ring-1 ring-slate-900/5">
-          {error && <li className="px-3 py-3 text-center text-sm text-rose-600">{error}</li>}
+        <ul className="absolute z-20 mt-2 max-h-[26rem] w-full overflow-auto rounded-[var(--radius-card)] border border-line bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(22,33,62,0.35)]">
+          {error && <li className="px-3 py-3 text-center text-sm text-alert">{error}</li>}
           {results.map((p) => (
             <li key={p.id}>
               <button
                 onClick={() => handleAdd(p)}
-                className="group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-right transition hover:bg-emerald-50"
+                className="group flex w-full items-center justify-between gap-3 rounded-[10px] px-2.5 py-2 text-right transition-colors hover:bg-wash focus-visible:bg-wash"
               >
                 {/* Same tile the basket and the comparison use, so a product keeps
                     one identity from search to result. It is placeholder-first by
@@ -119,25 +123,20 @@ export default function SearchBar({ onAdd, onScanClick }) {
                   unitOfMeasure={p.unit_of_measure}
                   isWeighted={p.is_weighted}
                   size="sm"
-                  className="ring-1 ring-slate-200/70"
+                  className="ring-1 ring-line"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-slate-800">{p.name}</span>
-                  {(p.manufacturer || sizeLabel(p) || p.is_weighted || p.availability > 0) && (
-                    <span className="block truncate text-xs text-slate-400">
-                      {[
-                        p.manufacturer,
-                        sizeLabel(p),
-                        p.is_weighted ? '⚖️ במשקל' : null,
-                        p.availability > 0 ? `ב-${p.availability} סניפים` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  )}
+                  <span className="block truncate font-medium text-ink">{p.name}</span>
+                  <span className="flex flex-wrap gap-x-2.5 text-xs text-mute">
+                    {p.manufacturer && <span className="truncate">{p.manufacturer}</span>}
+                    {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
+                    {p.is_weighted ? <span>נמכר במשקל</span> : null}
+                    {p.availability > 0 && <span className="num">ב-{p.availability} סניפים</span>}
+                  </span>
                 </span>
-                <span className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white opacity-90 transition group-hover:opacity-100">
-                  הוסף +
+                <span className="flex shrink-0 items-center gap-1 rounded-[8px] border border-ink px-2 py-1 text-xs font-semibold text-ink transition-colors group-hover:bg-ink group-hover:text-white">
+                  <Plus size={13} aria-hidden="true" />
+                  הוספה
                 </span>
               </button>
             </li>

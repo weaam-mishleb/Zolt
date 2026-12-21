@@ -51,17 +51,17 @@ export function useToasts() {
 const TONES = {
   success: {
     icon: Check,
-    // Same emerald→teal gradient as the compare button, so success feedback
-    // reads as the same voice as the primary action.
-    wrap: 'border-emerald-200/70 bg-white',
-    badge: 'bg-gradient-to-l from-emerald-600 to-teal-500 text-white',
-    detail: 'text-emerald-700',
+    // Ink, like the primary button, so success reads as the same voice as the
+    // action that caused it.
+    wrap: 'border-line bg-white',
+    badge: 'bg-ink text-white',
+    detail: 'text-ink-soft',
   },
   error: {
     icon: AlertTriangle,
-    wrap: 'border-rose-200/70 bg-white',
-    badge: 'bg-rose-500 text-white',
-    detail: 'text-rose-600',
+    wrap: 'border-alert/30 bg-white',
+    badge: 'bg-alert text-white',
+    detail: 'text-alert',
   },
 }
 
@@ -77,7 +77,7 @@ export default function ToastStack({ toasts, onDismiss }) {
     <div
       // pointer-events-none on the container, auto on each toast: the stack sits
       // over the scanner viewfinder and must not swallow taps aimed at it.
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:top-6"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:top-6"
       role="status"
       aria-live="polite"
     >
@@ -87,15 +87,15 @@ export default function ToastStack({ toasts, onDismiss }) {
         return (
           <div
             key={t.id}
-            className={`animate-in pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl border px-3 py-2.5 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 ${tone.wrap}`}
+            className={`animate-in pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-[12px] border px-3 py-2.5 shadow-[0_18px_40px_-18px_rgba(22,33,62,0.4)] ${tone.wrap}`}
           >
             <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${tone.badge}`}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${tone.badge}`}
             >
               <Icon size={17} strokeWidth={3} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-slate-800">
+              <span className="block truncate text-sm font-semibold text-ink">
                 {t.message}
               </span>
               {t.detail && (
@@ -105,7 +105,7 @@ export default function ToastStack({ toasts, onDismiss }) {
             <button
               onClick={() => onDismiss(t.id)}
               aria-label="סגירה"
-              className="shrink-0 rounded-lg p-1 text-slate-300 transition hover:bg-slate-100 hover:text-slate-500"
+              className="shrink-0 rounded-full p-1 text-mute transition hover:bg-wash hover:text-ink"
             >
               <X size={15} strokeWidth={2.5} />
             </button>

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { MapPin } from 'lucide-react'
 import Header from './components/Header.jsx'
 import SearchBar from './components/SearchBar.jsx'
 import BasketSidebar from './components/BasketSidebar.jsx'
@@ -7,6 +8,9 @@ import DiscoveryView from './components/DiscoveryView.jsx'
 import CartBreakdown from './components/promotions/CartBreakdown.jsx'
 import ToastStack, { useToasts } from './components/Toast.jsx'
 import AuthModal from './components/AuthModal.jsx'
+import Substitutes from './components/Substitutes.jsx'
+import { BottomSheet, MobileBasketBar } from './components/MobileBasketBar.jsx'
+import { useMediaQuery } from './hooks/useMediaQuery.js'
 import { basketSummary, compareBasket, getCities, lookupBarcode, saveCart } from './api'
 import { gtinCandidates, isValidGtin } from './lib/gtin'
 import { useAuth } from './hooks/useAuth'
@@ -27,6 +31,11 @@ export default function App() {
   })
   const [cities, setCities] = useState([])
   const [city, setCity] = useState('')
+
+  // Phones get the basket as a bottom bar + sheet; from `lg` it is a column.
+  const isLg = useMediaQuery('(min-width: 1024px)')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const resultsRef = useRef(null)
 
   const [comparison, setComparison] = useState(null)
   const [comparing, setComparing] = useState(false)
@@ -215,8 +224,40 @@ export default function App() {
     if (window.confirm('לרוקן את כל הסל?')) setBasket([])
   }
 
+  // Swapping in a cheaper substitute keeps the line's quantity and compares
+  // again straight away, so the shopper sees the new total without another tap.
+  // The flag survives the basket-change effect that clears the old result.
+  const [recompare, setRecompare] = useState(false)
+  function swapProduct(oldId, product) {
+    setBasket((prev) => {
+      const old = prev.find((it) => it.product.id === oldId)
+      const qty = old?.quantity ?? 1
+      const rest = prev.filter((it) => it.product.id !== oldId && it.product.id !== product.id)
+      const existing = prev.find((it) => it.product.id === product.id)
+      const merged = { product, quantity: qty + (existing?.quantity ?? 0) }
+      const at = prev.findIndex((it) => it.product.id === oldId)
+      rest.splice(Math.max(0, Math.min(at, rest.length)), 0, merged)
+      return rest
+    })
+    pushToast('המוצר הוחלף', { tone: 'success', detail: product.name })
+    setRecompare(true)
+  }
+  useEffect(() => {
+    if (!recompare) return
+    setRecompare(false)
+    handleCompare()
+    // handleCompare reads the latest basket/city from this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recompare, basket])
+
   async function handleCompare() {
     if (!basket.length || !city) return
+    setSheetOpen(false)
+    // On a phone the results are below the shelves the shopper was browsing;
+    // take them there rather than leave a spinner off-screen.
+    if (!isLg) {
+      requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
     setComparing(true)
     setCompareError('')
     setComparison(null)
@@ -232,8 +273,12 @@ export default function App() {
     }
   }
 
+  const basketCount = basket.reduce((n, it) => n + it.quantity, 0)
+  const basketQty = Object.fromEntries(basket.map((it) => [it.product.id, it.quantity]))
+  const compareItems = basket.map((it) => ({ product_id: it.product.id, quantity: it.quantity }))
+
   return (
-    <div className="flex min-h-full flex-col bg-gradient-to-b from-slate-50 via-white to-emerald-50/40">
+    <div className="flex min-h-full flex-col">
       <Header
         auth={auth}
         onSignInClick={() => setAuthOpen(true)}
@@ -241,31 +286,127 @@ export default function App() {
         cartsReloadKey={cartsVersion}
       />
 
-      {/* Three explicitly-placed areas rather than two auto-flowed ones. The
-          cart sits BETWEEN the search and the results in DOM order, so on a
-          phone — one column, source order — it lands right under the search box
-          instead of below every result card. Explicit row/column placement then
-          puts it back in its own column on lg, spanning both rows, which is what
-          lets it stay beside the results instead of pushing them down. */}
-      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 py-8 lg:grid-cols-3">
-        {/* 1 — heading + search */}
-        <section className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-1">
-          <div className="mb-6">
-            <h2 className="mb-1 text-2xl font-black tracking-tight text-slate-800 sm:text-3xl">
-              כמה עולה הסל שלכם?
-            </h2>
-            <p className="text-slate-500">
-              השוו מחירים בזמן אמת מכל רשתות השיווק בישראל ומצאו את הסל המשתלם ביותר.
-            </p>
-          </div>
+      {/* Three explicitly-placed areas. The cart sits BETWEEN the search and the
+          results in DOM order; from lg it moves into its own column spanning
+          both rows, which is what lets it stay beside the results. Below lg it
+          is not in the grid at all: it lives in the bottom bar and sheet. */}
+      <main
+        className={`mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-6 px-4 pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] ${
+          !isLg && basket.length ? 'pb-28' : 'pb-10'
+        }`}
+      >
+        <section className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <h1 className="font-display text-[3.6rem] font-bold leading-[0.9] tracking-tight sm:text-[5rem]">
+            כמה עולה הסל שלכם?
+          </h1>
+          <p className="mb-5 mt-3 max-w-[46ch] text-[15px] leading-relaxed text-ink-soft">
+            מוסיפים מוצרים, בוחרים עיר, ורואים באיזה סניף הסל הכי זול ובכמה.
+          </p>
 
           <SearchBar onAdd={addProduct} onScanClick={openScanner} />
         </section>
 
-        {/* 2 — the cart. Wrapped rather than placed on <aside> directly so the
-            component stays unaware of its parent's grid; the wrapper spans both
-            rows, which is the room the sticky aside inside it needs to travel. */}
-        <div className="lg:col-start-3 lg:row-span-2 lg:row-start-1">
+        {isLg && (
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <BasketSidebar
+            items={basket}
+            cities={cities}
+            city={city}
+            onCityChange={setCity}
+            onInc={inc}
+            onDec={dec}
+            onSetQty={setQty}
+            onRemove={remove}
+            onClear={clear}
+            onCompare={handleCompare}
+            comparing={comparing}
+            onSaveCart={auth.user ? handleSaveCart : null}
+            savingCart={savingCart}
+            />
+          </div>
+        )}
+
+        <section ref={resultsRef} className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
+          {comparing && (
+            <div className="mt-8 space-y-3" aria-live="polite">
+              <div className="h-40 animate-pulse rounded-[var(--radius-tag)] bg-tag-soft" />
+              <p className="text-center text-sm text-mute">משווים את הסל בין הסניפים ב{city}…</p>
+            </div>
+          )}
+
+          {compareError && !comparing && (
+            <div className="mt-8 rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-5 text-center text-alert">
+              {compareError}
+            </div>
+          )}
+
+          {comparison && !comparing && (
+            <ComparisonTable
+              result={comparison}
+              nationalAverage={summary?.estimated_total ?? null}
+              extras={
+                <Substitutes
+                  city={comparison.city}
+                  storeId={winnerStore?.store_id ?? null}
+                  storeName={winnerStore?.chain_name ?? null}
+                  items={compareItems}
+                  products={basket.map((it) => it.product)}
+                  onSwap={swapProduct}
+                />
+              }
+            >
+              {/* Itemised receipt for the winning branch: the ranking answers
+                  WHERE to shop, this answers WHY it is cheapest. Only with a
+                  winner; a partial receipt would mislead. */}
+              {winnerStore && <CartBreakdown store={winnerStore} products={comparison.products} />}
+            </ComparisonTable>
+          )}
+
+          {/* Above the shelves, deliberately: it is the one thing standing
+              between the shopper and a result, and below fifty product cards
+              it would never be seen. */}
+          {isLg && !comparison && !comparing && !compareError && basket.length > 0 && !city && (
+            <div className="mt-6 flex items-start gap-3 rounded-[var(--radius-card)] border border-line bg-white p-4">
+              <MapPin size={20} className="mt-0.5 shrink-0 text-ink" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">באיזו עיר אתם קונים?</p>
+                <p className="mt-0.5 text-sm text-ink-soft">בחרו עיר בסל, ונשווה את כל הסניפים בה.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => document.getElementById('city-input-aside')?.focus()}
+                className="shrink-0 self-center rounded-[8px] bg-ink px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-ink-soft"
+              >
+                בחירת עיר
+              </button>
+            </div>
+          )}
+
+          {/* Discovery stays up for the whole browsing session and is replaced
+              only once there is a comparison to show, so adding a product never
+              makes the shelves vanish under the tap that added it. */}
+          {!comparison && !comparing && !compareError && (
+            <DiscoveryView onAdd={addProduct} basketQty={basketQty} />
+          )}
+        </section>
+      </main>
+
+      <footer className={`mx-auto w-full max-w-6xl px-4 py-6 text-xs text-mute ${!isLg && basket.length ? 'mb-20' : ''}`}>
+        המחירים מגיעים מהקבצים שרשתות השיווק מפרסמות לפי חוק המזון, ומתעדכנים כל לילה.
+      </footer>
+
+      {!isLg && basket.length > 0 && (
+        <MobileBasketBar
+          count={basketCount}
+          city={city}
+          ready={Boolean(city)}
+          comparing={comparing}
+          onOpen={() => setSheetOpen(true)}
+          onCompare={handleCompare}
+        />
+      )}
+      {!isLg && (
+        <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} label="הסל שלי">
           <BasketSidebar
             items={basket}
             cities={cities}
@@ -280,106 +421,10 @@ export default function App() {
             comparing={comparing}
             onSaveCart={auth.user ? handleSaveCart : null}
             savingCart={savingCart}
+            variant="sheet"
           />
-        </div>
-
-        {/* 3 — results. min-w-0 lets the wide comparison table scroll inside this
-            grid column instead of overflowing/clipping (grid items default to
-            min-width:auto). */}
-        <section className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-2">
-          {comparing && (
-            <div className="animate-in mt-8 rounded-3xl border border-slate-200 bg-white p-10 text-center text-slate-500 shadow-sm">
-              משווים מחירים בין הסניפים… ⏳
-            </div>
-          )}
-
-          {compareError && !comparing && (
-            <div className="animate-in mt-8 rounded-3xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-700 shadow-sm">
-              {compareError}
-            </div>
-          )}
-
-          {comparison && !comparing && <ComparisonTable result={comparison} />}
-
-          {/* Itemised receipt for the winning branch — the table answers WHERE
-              to shop, this answers WHY it is cheapest, line by line. Rendered
-              only when a winner exists (no winner = no branch carried the whole
-              basket, and a partial receipt would mislead). */}
-          {comparison && !comparing && winnerStore && (
-            <div className="mt-5">
-              <CartBreakdown store={winnerStore} products={comparison.products} />
-            </div>
-          )}
-
-          {/* FR-3.6 — basket summary below the results: estimated national
-              average cost + how many basket items each chain carries */}
-          {comparison && !comparing && summary?.estimated_total != null && (
-            <div className="animate-in mt-5 rounded-3xl border border-slate-200/70 bg-white p-5 shadow-sm ring-1 ring-slate-900/5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-semibold text-slate-700">💡 עלות משוערת של הסל (ממוצע כלל הרשתות בארץ)</p>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    להשוואה מול המחיר שמצאנו לך בעיר — כך רואים כמה המנצח באמת משתלם
-                  </p>
-                </div>
-                <div className="text-2xl font-black text-slate-800">₪{summary.estimated_total.toFixed(2)}</div>
-              </div>
-            </div>
-          )}
-
-          {/* ABOVE the shelves, deliberately. It is a call to action — pick a
-              city — and underneath fifty product cards it is scrolled past and
-              never seen. It also stays put while the shopper keeps browsing,
-              rather than being pushed further down with every product added.
-              Shown for the one state discovery cannot speak to: items in the
-              basket, no city chosen. */}
-          {!comparison && !comparing && !compareError && basket.length > 0 && !city && (
-            <div className="relative mt-8 overflow-hidden rounded-3xl border border-slate-200/60 bg-white/70 p-12 text-center shadow-lg shadow-slate-900/5 backdrop-blur-xl">
-              {/* A soft dot grid and a bloom behind the illustration. The dashed
-                  border read as "form field with nothing in it"; this reads as a
-                  deliberate resting state. */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-[0.55]"
-                style={{
-                  backgroundImage: 'radial-gradient(circle at 1px 1px, rgb(148 163 184 / 0.28) 1px, transparent 0)',
-                  backgroundSize: '22px 22px',
-                  maskImage: 'radial-gradient(ellipse 70% 60% at 50% 45%, #000 40%, transparent 100%)',
-                  WebkitMaskImage: 'radial-gradient(ellipse 70% 60% at 50% 45%, #000 40%, transparent 100%)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-8 h-40 w-40 -translate-x-1/2 rounded-full bg-emerald-300/25 blur-3xl"
-              />
-              <div className="relative">
-                {/* One state only now — the guard above renders this solely when
-                    the basket has items and no city is chosen. The other two
-                    branches this used to carry are answered by the shelves. */}
-                <EmptyStateArt stage="city" />
-                <h3 className="mt-6 text-lg font-black tracking-tight text-slate-800">כמעט שם</h3>
-                <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500">
-                  בחרו עיר בסל כדי שנדע אילו סניפים להשוות עבורכם.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Discovery stays up for the WHOLE browsing session — it is only
-              replaced once there is a comparison to show. It was previously gated
-              on an empty basket, so adding the first product made the shelves
-              vanish under the tap that added it, which is exactly when a shopper
-              wants to keep picking. The prompt above it keeps its place while
-              products are added. */}
-          {!comparison && !comparing && !compareError && (
-            <DiscoveryView onAdd={addProduct} />
-          )}
-        </section>
-      </main>
-
-      <footer className="mx-auto w-full max-w-6xl px-4 py-6 text-center text-xs text-slate-400">
-        Zolt · השוואת מחירים
-      </footer>
+        </BottomSheet>
+      )}
 
       {/* No Suspense fallback: the trigger already gives feedback, and a
           spinner flashing behind the sheet's own "starting the camera" state
@@ -404,57 +449,6 @@ export default function App() {
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
-  )
-}
-
-/**
- * EmptyStateArt — three states of the same scene, so the panel reads as
- * progress rather than as three unrelated placeholders.
- *
- * Inline SVG rather than an emoji: an emoji renders differently on every
- * platform and cannot be tinted to the brand. currentColor + the surrounding
- * text colour keeps it consistent.
- */
-function EmptyStateArt({ stage }) {
-  const tone =
-    stage === 'ready' ? 'text-emerald-500' : stage === 'city' ? 'text-amber-500' : 'text-slate-400'
-  return (
-    <div className="relative mx-auto grid h-24 w-24 place-items-center">
-      <div className="absolute inset-0 rounded-3xl bg-gradient-to-br from-white to-slate-50 shadow-sm ring-1 ring-slate-900/5" />
-      <svg
-        viewBox="0 0 48 48"
-        fill="none"
-        aria-hidden="true"
-        className={`relative h-12 w-12 transition-colors duration-500 ${tone}`}
-      >
-        {/* the basket, in every state */}
-        <path
-          d="M7 15h34l-3.4 19a4 4 0 0 1-3.94 3.3H14.34A4 4 0 0 1 10.4 34L7 15Z"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        <path d="M17 15V11a7 7 0 0 1 14 0v4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-        {stage === 'search' && (
-          <circle cx="24" cy="26" r="5" stroke="currentColor" strokeWidth="2.2" opacity=".45" />
-        )}
-        {stage === 'city' && (
-          <path
-            d="M24 21c-2.8 0-5 2.2-5 5 0 3.6 5 8 5 8s5-4.4 5-8c0-2.8-2.2-5-5-5Zm0 6.6a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2Z"
-            fill="currentColor"
-          />
-        )}
-        {stage === 'ready' && (
-          <path
-            d="m18 26.5 4.2 4.2L31 22"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-      </svg>
     </div>
   )
 }

@@ -1,13 +1,12 @@
 import { useState } from 'react'
+import { ChevronDown, TriangleAlert } from 'lucide-react'
 import ProductImage from './ProductImage.jsx'
 import PromotionBadge, { promoLabel } from './promotions/PromotionBadge.jsx'
 import { useMediaQuery } from '../hooks/useMediaQuery.js'
-
-const ils = new Intl.NumberFormat('he-IL', {
-  style: 'currency',
-  currency: 'ILS',
-  maximumFractionDigits: 2,
-})
+import Price, { ils } from './Price.jsx'
+import PriceTag from './PriceTag.jsx'
+import ChainLogo from './ChainLogo.jsx'
+import StoreRanking from './StoreRanking.jsx'
 
 const storeLabel = (s) => s.store_name || `סניף ${s.store_id}`
 
@@ -50,7 +49,7 @@ function QtyBadge({ qty }) {
   // joins it, space them with `gap`, never `ml-*`/`mr-*`: a physical margin
   // opens on the wrong side once the flow is RTL.
   return (
-    <span className="inline-flex shrink-0 items-center justify-center self-start rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold leading-tight tabular-nums text-blue-700">
+    <span className="num inline-flex shrink-0 items-center justify-center self-start rounded-full bg-wash px-2 py-0.5 text-[11px] font-semibold leading-tight text-ink-soft">
       <span className="sr-only">כמות </span>
       {qtyLabel(qty)}
     </span>
@@ -69,12 +68,11 @@ function UpsellTag({ promo }) {
   if (!label) return null
   const need = promo.units_needed
   return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] font-bold leading-none text-amber-800 ring-1 ring-amber-300/70">
-      <span aria-hidden="true">🏷️</span>
+    <span className="inline-flex items-center gap-1 rounded-[var(--radius-tag)] border border-dashed border-tag-deep bg-tag-soft px-2 py-1 text-[11px] font-semibold leading-none text-ink">
       <span>{label}</span>
       {need > 0 && (
-        <span className="font-medium text-amber-600">
-          · עוד {Number.isInteger(need) ? need : Number(need.toFixed(2))}
+        <span className="font-medium text-ink-soft">
+          (עוד {Number.isInteger(need) ? need : Number(need.toFixed(2))})
         </span>
       )}
     </span>
@@ -96,8 +94,8 @@ function AlternativeNote({ promo }) {
   // shopper who knows the branch advertises "3 ב-17" needs to see we compared it
   // at every screen size, not just on a phone.
   return (
-    <span className="block whitespace-normal text-[10px] font-medium leading-tight text-slate-400">
-      יש גם {label} · יקר יותר
+    <span className="block whitespace-normal text-[10px] font-medium leading-tight text-mute">
+      יש גם {label}, יקר יותר
     </span>
   )
 }
@@ -107,7 +105,7 @@ function AlternativeNote({ promo }) {
 function LinePrice({ it, align = 'center' }) {
   if (!it || !it.found) {
     return (
-      <span className="inline-block rounded-md bg-amber-100/80 px-2 py-1 text-xs font-semibold text-amber-700">
+      <span className="inline-block rounded-[var(--radius-tag)] bg-alert-soft px-2 py-1 text-xs font-semibold text-alert">
         חסר
       </span>
     )
@@ -119,11 +117,11 @@ function LinePrice({ it, align = 'center' }) {
       className={`flex flex-col leading-tight ${align === 'end' ? 'items-end' : 'items-center'}`}
     >
       <span className="flex items-baseline gap-1">
-        <s className="text-[11px] text-slate-400 decoration-rose-400/70">
+        <s className="num text-[11px] text-mute decoration-alert/60">
           <span className="sr-only">מחיר מקורי </span>
           {ils.format(it.original_line_total)}
         </s>
-        <span className="font-bold text-violet-700">
+        <span className="num rounded-[3px] bg-tag px-1 font-bold text-ink">
           <span className="sr-only">במבצע </span>
           {ils.format(it.line_total)}
         </span>
@@ -166,10 +164,10 @@ function thClass(isWinner, incomplete) {
   // the prices on one baseline. Safari in particular needs it.
   const base =
     `snap-store-col sticky top-0 z-20 h-px ${STORE_COL} py-2.5 align-top ` +
-    'border-b border-l border-gray-100 transition-colors duration-200'
-  if (isWinner) return `${base} bg-emerald-50/90 backdrop-blur-md`
-  if (incomplete) return `${base} bg-amber-50/70 backdrop-blur-md`
-  return `${base} bg-white/80 backdrop-blur-md`
+    'border-b border-l border-line transition-colors duration-200'
+  if (isWinner) return `${base} bg-tag-soft/95 backdrop-blur-md`
+  if (incomplete) return `${base} bg-alert-soft/80 backdrop-blur-md`
+  return `${base} bg-white/90 backdrop-blur-md`
 }
 
 function tdClass(isWinner) {
@@ -177,10 +175,10 @@ function tdClass(isWinner) {
   // keeps rows tight so more products fit on a screen.
   const base =
     `snap-store-col ${STORE_COL} py-2 text-center tabular-nums ` +
-    'border-b border-l border-gray-100 transition-all duration-200'
+    'border-b border-l border-line transition-colors duration-200'
   return isWinner
-    ? `${base} bg-emerald-50/50 font-bold text-emerald-800 group-hover:bg-emerald-100/60`
-    : `${base} bg-white font-semibold text-slate-700 group-hover:bg-slate-50/70`
+    ? `${base} bg-tag-soft/60 font-bold text-ink group-hover:bg-tag-soft`
+    : `${base} bg-white font-medium text-ink-soft group-hover:bg-wash/60`
 }
 
 // Pinned-right product column.
@@ -195,7 +193,7 @@ function tdClass(isWinner) {
 // a compositing layer the way backdrop-filter/transform/will-change do. That
 // distinction is the whole reason this column survives a Safari scroll.
 const STICKY =
-  'sticky right-0 border-l border-slate-200 shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.14)]'
+  'sticky right-0 border-l border-line shadow-[-8px_0_12px_-8px_rgba(22,33,62,0.14)]'
 // SOLID backgrounds, deliberately — and every hover state below is solid too.
 // A translucent background on a pinned cell lets the scrolling store cards show
 // straight through it. No backdrop-blur and no transform on these either: a
@@ -204,11 +202,11 @@ const STICKY =
 // `align-bottom` puts the label just above its own column instead of floating in
 // the middle of a header sized by the tallest store card, which read as a large
 // empty box.
-const stickyHead = `${STICKY} ${PRODUCT_COL} top-0 z-40 bg-slate-50 py-2.5 text-right align-bottom text-[11px] font-semibold uppercase tracking-widest text-slate-400 border-b border-gray-100`
+const stickyHead = `${STICKY} ${PRODUCT_COL} top-0 z-40 bg-page py-2.5 text-right align-bottom text-xs font-semibold text-mute border-b border-line`
 // No per-row bottom border: the product column should read as ONE list, not a
 // stack of disconnected cells. Separation comes from the row spacing itself —
 // which is also why the tint runs unbroken from the header down.
-const stickyBody = `${STICKY} ${PRODUCT_COL} z-30 bg-slate-50 py-2 text-right transition-colors duration-200 group-hover:bg-slate-100`
+const stickyBody = `${STICKY} ${PRODUCT_COL} z-30 bg-page py-2 text-right transition-colors duration-200 group-hover:bg-wash`
 
 function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
   const maps = Object.fromEntries(stores.map((s) => [s.store_id, itemsByProduct(s)]))
@@ -228,7 +226,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
       // pinned column repaints with it (instead of per-cell layers that Safari
       // dropped mid-scroll).
       style={{ transform: 'translateZ(0)' }}
-      className="snap-stores scrollbar-hide w-full overflow-x-auto rounded-3xl border border-slate-200/70 bg-white shadow-sm ring-1 ring-slate-900/5"
+      className="snap-stores scrollbar-hide w-full overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white"
     >
       <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
         <thead>
@@ -243,22 +241,22 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                       push into. */}
                   <div className="flex h-full flex-col items-center gap-1">
                     {isWinner && (
-                      <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
-                        🏆 הזול ביותר
+                      <span className="rounded-[var(--radius-tag)] bg-ink px-2 py-0.5 text-[11px] font-semibold text-tag">
+                        הכי זול
                       </span>
                     )}
                     {!s.is_complete && (
-                      <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white">
-                        ⚠ חסרים {s.missing_count}
+                      <span className="rounded-[var(--radius-tag)] bg-alert px-2 py-0.5 text-[11px] font-semibold text-white">
+                        חסרים {s.missing_count}
                       </span>
                     )}
-                    <span className="font-bold text-slate-800">{s.chain_name}</span>
-                    <span className="text-xs text-slate-400">{storeLabel(s)}</span>
-                    {s.address && <span className="text-[10px] text-slate-300">📍 {s.address}</span>}
-                    {s.rank && <span className="text-[11px] text-slate-300">מקום {s.rank}</span>}
+                    <ChainLogo chainId={s.chain_id} name={s.chain_name} size={28} />
+                    <span className="font-semibold text-ink">{s.chain_name}</span>
+                    <span className="text-xs text-ink-soft">{storeLabel(s)}</span>
+                    {s.address && <span className="text-[11px] text-mute">{s.address}</span>}
                     {s.pct_above_cheapest > 0 && (
-                      <span className="text-[11px] font-semibold text-rose-400">
-                        +{s.pct_above_cheapest}% מהזול
+                      <span className="text-[11px] font-semibold text-alert">
+                        <span dir="ltr" className="num">+{s.pct_above_cheapest}%</span> מהזול
                       </span>
                     )}
                     {/* The running total lives HERE rather than in a footer: the
@@ -268,19 +266,19 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                         `mt-auto` drops it to the bottom of the cell, so a store
                         whose address wrapped to two lines still shows its total
                         on the same horizontal line as every other store. */}
-                    <span
-                      className={`mt-auto pt-1.5 text-lg font-black tabular-nums tracking-tight ${
-                        isWinner ? 'text-emerald-700' : 'text-slate-800'
-                      }`}
-                    >
-                      {ils.format(s.total)}
+                    <span className="mt-auto pt-1.5">
+                      <Price
+                        value={s.total}
+                        className="font-display text-[2.1rem] font-bold text-ink"
+                        agorotClassName="text-[0.45em]"
+                      />
                     </span>
                     {/* Rendered even at zero savings, as a fixed-height empty
                         slot. Bottom-aligning the total ALONE is not enough: a
                         column carrying a savings line underneath would push its
                         price up by exactly that line's height. Reserving the row
                         in every column is what makes the prices truly level. */}
-                    <span className="h-[15px] whitespace-nowrap text-[11px] font-semibold leading-[15px] text-violet-600">
+                    <span className="h-[15px] whitespace-nowrap text-[11px] font-semibold leading-[15px] text-save">
                       {s.total_savings > 0 ? `חסכת ${ils.format(s.total_savings)}` : ''}
                     </span>
                   </div>
@@ -304,10 +302,10 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                     unitOfMeasure={p.unit_of_measure}
                     isWeighted={p.is_weighted}
                     size="sm"
-                    className="shadow-sm ring-1 ring-gray-100"
+                    className="ring-1 ring-line"
                   />
                   <span className="flex min-w-0 flex-col gap-1">
-                    <span className="truncate text-[13px] font-semibold leading-tight text-slate-800">
+                    <span className="truncate text-[13px] font-semibold leading-tight text-ink">
                       {displayName(p)}
                     </span>
                     {/* The quantity sits on the SECOND line, not beside the
@@ -351,12 +349,10 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
 // while swiping a viewport narrower than two columns; the pinned product column
 // then eats 176px of a 375px screen to repeat labels they just read. Here the
 // branch is picked once and the list answers "what does MY basket cost here".
-function MobileComparison({ products, stores, winnerStoreId, qtyOf }) {
-  const [picked, setPicked] = useState(null)
+function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPick }) {
   // Derived, never stored: a new comparison replaces `stores` wholesale, and a
-  // selection kept in state would point at a branch that is no longer on screen.
-  // Falling through picked → winner → first makes the reset automatic, with no
-  // effect to keep in sync.
+  // selection pointing at a branch no longer on screen falls through to the
+  // winner, then the first branch, with no effect to keep in sync.
   const selected =
     stores.find((s) => s.store_id === picked) ||
     stores.find((s) => s.store_id === winnerStoreId) ||
@@ -366,8 +362,8 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf }) {
 
   return (
     <div className="space-y-3">
-      {/* Branch switcher. This scrolls sideways too, but it is a row of chips —
-          nothing is pinned over it and no cell can be clipped mid-value. */}
+      {/* Branch switcher: a row of chips, so nothing is pinned over it and no
+          cell can be clipped mid-value. */}
       <div
         aria-label="בחירת סניף"
         className="snap-stores scrollbar-hide -mx-1 flex gap-2 overflow-x-auto px-1 py-1"
@@ -379,120 +375,88 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf }) {
               key={s.store_id}
               type="button"
               aria-pressed={active}
-              onClick={() => setPicked(s.store_id)}
-              className={`snap-store-col flex shrink-0 flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-2 text-right transition-colors ${
-                active
-                  ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500/40'
-                  : 'border-slate-200 bg-white'
+              onClick={() => onPick(s.store_id)}
+              className={`snap-store-col flex shrink-0 flex-col items-start gap-0.5 rounded-[var(--radius-tag)] border px-3 py-2 text-right transition-colors ${
+                active ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink'
               }`}
             >
-              <span className="flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-slate-500">
-                {s.store_id === winnerStoreId && <span aria-hidden="true">🏆</span>}
-                {!s.is_complete && <span aria-hidden="true">⚠</span>}
-                {s.chain_name}
-              </span>
               <span
-                className={`whitespace-nowrap text-sm font-black tabular-nums ${
-                  active ? 'text-emerald-700' : 'text-slate-800'
+                className={`flex items-center gap-1 whitespace-nowrap text-[11px] font-medium ${
+                  active ? 'text-white/75' : 'text-mute'
                 }`}
               >
-                {ils.format(s.total)}
+                {!s.is_complete && <TriangleAlert size={11} aria-label="חסרים מוצרים" />}
+                <ChainLogo chainId={s.chain_id} name={s.chain_name} size={16} />
+                {s.chain_name}
               </span>
+              <Price value={s.total} className="text-[15px] font-bold" agorotClassName="text-[0.65em]" />
             </button>
           )
         })}
       </div>
 
-      {/* The selected branch, in full */}
       <div
-        className={`rounded-3xl border p-4 shadow-sm ${
-          isWinner ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200/70 bg-white'
+        className={`rounded-[var(--radius-card)] border p-4 ${
+          isWinner ? 'border-tag-deep bg-tag-soft' : 'border-line bg-white'
         }`}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            {/* This card is the ONLY winner headline on a phone — the desktop
-                banner is not rendered here, because at this width it and this
-                card said the same thing twice, one under the other. */}
-            {isWinner && (
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                🏆 הסל הזול ביותר
-              </p>
-            )}
-            <p className="truncate text-base font-black text-slate-900">{selected.chain_name}</p>
-            <p className="truncate text-sm text-slate-500">{storeLabel(selected)}</p>
-            {selected.address && (
-              <p className="truncate text-xs text-slate-400">📍 {selected.address}</p>
-            )}
+          <div className="flex min-w-0 items-start gap-2.5">
+            <ChainLogo chainId={selected.chain_id} name={selected.chain_name} size={36} />
+            <div className="min-w-0">
+              <p className="truncate text-base font-semibold">{selected.chain_name}</p>
+              <p className="truncate text-sm text-ink-soft">{storeLabel(selected)}</p>
+              {selected.address && <p className="truncate text-xs text-mute">{selected.address}</p>}
+            </div>
           </div>
           <div className="shrink-0 text-left">
-            <div
-              className={`text-2xl font-black tabular-nums tracking-tight ${
-                isWinner ? 'text-emerald-700' : 'text-slate-900'
-              }`}
-            >
-              {ils.format(selected.total)}
-            </div>
+            <Price
+              value={selected.total}
+              className="font-display text-[2.6rem] font-bold"
+              agorotClassName="text-[0.45em]"
+            />
             {selected.total_savings > 0 && (
-              <div className="text-[11px] font-semibold text-violet-600">
+              <div className="text-[11px] font-semibold text-save">
                 חסכת {ils.format(selected.total_savings)}
               </div>
             )}
             {selected.pct_above_cheapest > 0 && (
-              <div className="text-[11px] font-semibold text-rose-500">
-                +{selected.pct_above_cheapest}% מהזול
+              <div className="text-[11px] font-semibold text-alert">
+                <span dir="ltr" className="num">+{selected.pct_above_cheapest}%</span> מהזול
               </div>
             )}
           </div>
         </div>
         {!selected.is_complete && (
-          <p className="mt-3 rounded-xl bg-amber-100/70 px-3 py-2 text-xs font-semibold text-amber-800">
-            ⚠{' '}
+          <p className="mt-3 rounded-[var(--radius-tag)] bg-alert-soft px-3 py-2 text-xs font-semibold text-alert">
             {selected.missing_count === 1
-              ? 'חסר כאן מוצר אחד'
-              : `חסרים כאן ${selected.missing_count} מוצרים`}{' '}
-            — הסכום חלקי
+              ? 'חסר כאן מוצר אחד, הסכום חלקי'
+              : `חסרים כאן ${selected.missing_count} מוצרים, הסכום חלקי`}
           </p>
         )}
       </div>
 
-      {/* The basket, priced at the selected branch */}
-      <ul className="divide-y divide-slate-100 overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-sm">
+      <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-white">
         {products.map((p) => {
           const it = lines[p.id]
           const missing = !it || !it.found
           return (
-            <li key={p.id} className={`px-3 py-2.5 ${missing ? 'bg-amber-50/40' : ''}`}>
+            <li key={p.id} className={`px-3 py-2.5 ${missing ? 'bg-alert-soft/40' : ''}`}>
               <div className="flex items-center gap-3">
-                <ProductImage
-                  barcode={p.barcode}
-                  name={p.name}
-                  size="sm"
-                  className="shadow-sm ring-1 ring-gray-100"
-                />
+                <ProductImage barcode={p.barcode} name={p.name} size="sm" className="ring-1 ring-line" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate text-[13px] font-semibold leading-tight text-slate-800">
-                    {displayName(p)}
-                  </span>
+                  <span className="truncate text-[13px] font-semibold leading-tight">{displayName(p)}</span>
                   <QtyBadge qty={qtyOf[p.id]} />
                 </div>
-                <div className="shrink-0 text-left text-sm font-bold tabular-nums text-slate-800">
+                <div className="num shrink-0 text-left text-sm font-semibold">
                   <LinePrice it={it} align="end" />
                 </div>
               </div>
-              {/* The tag goes on its own line under the price rather than beside
-                  it: the price column is only as wide as its number, and
-                  "3 ב-₪12.00 · עוד 2" does not fit there without wrapping mid-way
-                  through the offer. `justify-end` is the LEFT edge in RTL, so it
-                  still sits under the price it belongs to. */}
               {it?.available_promotion && (
                 <div className="mt-1.5 flex justify-end">
                   <UpsellTag promo={it.available_promotion} />
                 </div>
               )}
-              {/* Mutually exclusive with the tag above by construction — the
-                  backend sets `available` only on undiscounted lines and
-                  `alternative` only on discounted ones — so these never stack. */}
               {it?.alternative_promotion && (
                 <div className="mt-1 flex justify-end">
                   <AlternativeNote promo={it.alternative_promotion} />
@@ -506,89 +470,126 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf }) {
   )
 }
 
-export default function ComparisonTable({ result }) {
-  const { products, stores, winner_store_id } = result
-  // Tailwind's `md`. Below it the matrix is not rendered AT ALL, rather than
-  // hidden with `md:hidden`: a capped comparison is 10 branches × 50 basket
-  // lines, and shipping ~500 cells to a phone only to never paint them is part
-  // of the cost this split exists to remove.
+/**
+ * The comparison, top to bottom in the order a shopper reads it:
+ * the winning tag (where to go), every branch ranked (by how much), then the
+ * per-product breakdown (why), folded away until it is asked for.
+ */
+export default function ComparisonTable({ result, nationalAverage = null, extras = null, children }) {
+  const { products, stores, winner_store_id, city } = result
+  // Tailwind's `md`. Below it the matrix is not rendered AT ALL rather than
+  // hidden: 10 branches × 50 lines is ~500 cells a phone would never paint.
   const isDesktop = useMediaQuery('(min-width: 768px)')
+  const [showDetail, setShowDetail] = useState(false)
+  const [picked, setPicked] = useState(null)
 
   if (!stores.length) {
     return (
-      <div className="animate-in mt-8 rounded-3xl border border-slate-200/70 bg-white p-10 text-center text-slate-500 shadow-sm ring-1 ring-slate-900/5">
-        לא נמצאו סניפים בעיר זו שמחזיקים את מוצרי הסל. נסו עיר אחרת. 🏙️
+      <div className="animate-in mt-8 rounded-[var(--radius-card)] border border-line bg-white p-8 text-center">
+        <p className="font-semibold">אין בעיר הזאת סניף שמוכר את מוצרי הסל</p>
+        <p className="mt-1 text-sm text-mute">בחרו עיר קרובה ונסו שוב.</p>
       </div>
     )
   }
 
   const winner = stores.find((s) => s.store_id === winner_store_id) || null
+  const runnerUp = winner
+    ? stores.filter((s) => s.is_complete && s.store_id !== winner.store_id).sort((a, b) => a.total - b.total)[0]
+    : null
   const incompleteStores = stores.filter((s) => !s.is_complete)
   const productName = (id) => products.find((p) => p.id === id)?.name || `#${id}`
   const qtyOf = qtyByProduct(stores)
-  const Layout = isDesktop ? ComparisonMatrix : MobileComparison
+
+  // Tapping a branch in the ranking opens the breakdown at that branch, which on
+  // a phone is the branch the per-product list then shows.
+  const openAt = (storeId) => {
+    setPicked(storeId)
+    setShowDetail(true)
+    requestAnimationFrame(() =>
+      document.getElementById('comparison-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    )
+  }
 
   return (
-    <div className="animate-in mt-8 space-y-5">
-      {/* The winner banner is DESKTOP-ONLY. On a phone the selected-branch card
-          is already the winner by default and carries the same chain, branch,
-          address and total — the two stacked on top of each other read as the
-          same card printed twice. The no-winner notice below has no such
-          duplicate, so it shows at every width. */}
-      {!winner ? (
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-amber-800 shadow-sm">
-          ⚠ אף סניף בעיר אינו מחזיק את כל מוצרי הסל — מוצגות עלויות חלקיות בלבד.
-        </div>
+    <div className="mt-8 space-y-6">
+      {winner ? (
+        <PriceTag
+          winner={winner}
+          runnerUp={runnerUp}
+          city={city}
+          itemCount={products.length}
+          nationalAverage={nationalAverage}
+        />
       ) : (
-        isDesktop && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-100 bg-gradient-to-l from-emerald-50 to-teal-50/50 p-5 shadow-sm ring-1 ring-emerald-600/5">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-2xl shadow-sm ring-1 ring-emerald-600/10">
-              🏆
-            </span>
-            <div>
-              <p className="text-sm font-medium text-emerald-700">הסל הזול ביותר</p>
-              <p className="text-lg font-black text-emerald-900">
-                {winner.chain_name} · {storeLabel(winner)}
-              </p>
-              {winner.address && <p className="text-xs text-emerald-700/70">📍 {winner.address}</p>}
-            </div>
+        <div className="animate-in flex gap-3 rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-4 text-alert">
+          <TriangleAlert size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">אף סניף בעיר לא מוכר את כל הסל</p>
+            <p className="mt-0.5 text-sm">הסכומים למטה חלקיים. אפשר להוציא מהסל את המוצרים החסרים ולהשוות שוב.</p>
           </div>
-          <div className="text-left">
-            <div className="text-3xl font-black text-emerald-700">{ils.format(winner.total)}</div>
-            {winner.total_savings > 0 && (
-              <div className="mt-0.5 text-xs font-semibold text-violet-600">
-                כולל {ils.format(winner.total_savings)} הנחות מבצע
+        </div>
+      )}
+
+      <StoreRanking stores={stores} winnerStoreId={winner_store_id} onSelect={openAt} />
+
+      {extras}
+
+      <section id="comparison-detail" className="scroll-mt-24">
+        <button
+          type="button"
+          aria-expanded={showDetail}
+          aria-controls="comparison-detail-body"
+          onClick={() => setShowDetail((v) => !v)}
+          className="flex w-full items-center justify-between rounded-[var(--radius-card)] border border-line bg-white px-4 py-3 text-right font-semibold transition-colors hover:bg-wash"
+        >
+          מחיר כל מוצר בכל סניף
+          <ChevronDown
+            size={18}
+            aria-hidden="true"
+            className={`text-mute transition-transform ${showDetail ? 'rotate-180' : ''}`}
+          />
+        </button>
+
+        {showDetail && (
+          <div id="comparison-detail-body" className="mt-3 space-y-3">
+            {isDesktop ? (
+              <ComparisonMatrix
+                products={products}
+                stores={stores}
+                winnerStoreId={winner_store_id}
+                qtyOf={qtyOf}
+              />
+            ) : (
+              <MobileComparison
+                products={products}
+                stores={stores}
+                winnerStoreId={winner_store_id}
+                qtyOf={qtyOf}
+                picked={picked}
+                onPick={setPicked}
+              />
+            )}
+
+            {incompleteStores.length > 0 && (
+              <div className="rounded-[var(--radius-card)] border border-line bg-white p-4">
+                <p className="mb-2 text-sm font-semibold">מה חסר באיזה סניף</p>
+                <ul className="space-y-1 text-sm text-ink-soft">
+                  {incompleteStores.map((s) => (
+                    <li key={s.store_id}>
+                      <span className="font-medium text-ink">
+                        {s.chain_name}, {storeLabel(s)}:
+                      </span>{' '}
+                      {s.missing_product_ids.map(productName).join(', ')}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>
-        </div>
-        )
-      )}
+        )}
+      </section>
 
-      <Layout
-        products={products}
-        stores={stores}
-        winnerStoreId={winner_store_id}
-        qtyOf={qtyOf}
-      />
-
-      {/* Explicit list of which products are missing where */}
-      {incompleteStores.length > 0 && (
-        <div className="rounded-3xl border border-amber-200/80 bg-amber-50/70 p-4 shadow-sm">
-          <p className="mb-2 font-semibold text-amber-800">מוצרים חסרים בסניפים</p>
-          <ul className="space-y-1 text-sm text-amber-700">
-            {incompleteStores.map((s) => (
-              <li key={s.store_id}>
-                <span className="font-medium">
-                  {s.chain_name} · {storeLabel(s)}:
-                </span>{' '}
-                {s.missing_product_ids.map(productName).join(', ')}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {children}
     </div>
   )
 }
