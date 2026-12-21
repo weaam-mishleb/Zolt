@@ -20,7 +20,9 @@ from etl.canonical import (
     _REFRESH_MEMBERS,
     _REFRESH_MEMBERS_ALL,
     _SELECT_PRODUCTS,
-    _SELECT_PRODUCTS_FOR_CHAINS,
+    _SELECT_CHAIN_PRODUCT_IDS,
+    _SELECT_CHAIN_STORES,
+    _SELECT_PRODUCTS_BY_IDS,
     resolve,
 )
 from etl.config import chain_id_for
@@ -39,6 +41,9 @@ class _FakeConn:
 
     def all(self):
         return []          # no rows → resolve() stops after one pass
+
+    def __iter__(self):
+        return iter([])    # no stores / product ids for a scoped run
 
     def __enter__(self):
         return self
@@ -79,16 +84,24 @@ def test_a_scoped_run_filters_on_the_chain():
     eng = _FakeEngine()
     resolve(eng, chunk=10, chain_ids=["7290058108879"])
     sql, params = eng.calls[0]
-    assert "EXISTS" in sql
+    assert "FROM stores" in sql and "chain_id IN" in sql
     assert params["chain_ids"] == ["7290058108879"]
 
 
-def test_scoping_reaches_the_chain_through_prices_not_a_product_column():
+def test_scoping_reaches_the_chain_through_its_stores_and_prices():
     """`products` deliberately has no chain column — that is what lets one row
-    serve every chain. The filter therefore has to go via prices → stores."""
-    sql = str(_SELECT_PRODUCTS_FOR_CHAINS)
-    assert "prices" in sql and "stores" in sql
-    assert "s.chain_id IN" in sql
+    serve every chain. The filter therefore goes stores → prices → products."""
+    assert "chain_id IN" in str(_SELECT_CHAIN_STORES)
+    assert "FROM prices" in str(_SELECT_CHAIN_PRODUCT_IDS)
+    assert "store_id IN" in str(_SELECT_CHAIN_PRODUCT_IDS)
+    assert "id IN" in str(_SELECT_PRODUCTS_BY_IDS)
+
+
+def test_the_scoped_path_never_scans_products_with_exists():
+    # EXISTS over prices walked the whole country's price index per chunk and
+    # hit TiDB's per-query memory cap (8176) for small chains.
+    for stmt in (_SELECT_CHAIN_STORES, _SELECT_CHAIN_PRODUCT_IDS, _SELECT_PRODUCTS_BY_IDS):
+        assert "EXISTS" not in str(stmt)
 
 
 def test_several_chains_can_be_scoped_at_once():

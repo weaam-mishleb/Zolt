@@ -67,20 +67,29 @@ _SELECT_PRODUCTS = text(
 # it. EXISTS rather than a JOIN because a product priced in 400 branches must
 # still come back once; the UNIQUE(product_id, store_id) index on prices makes
 # the lookup a probe, and stores is tiny.
-_SELECT_PRODUCTS_FOR_CHAINS = text(
-    """
-    SELECT p.id, p.name, p.name_norm, p.manufacturer, p.quantity, p.unit_qty, p.is_weighted
-    FROM products p
-    WHERE p.id > :after
-      AND EXISTS (
-          SELECT 1 FROM prices pr
-          JOIN stores s ON s.id = pr.store_id
-          WHERE pr.product_id = p.id AND s.chain_id IN :chain_ids
-      )
-    ORDER BY p.id
-    LIMIT :chunk
-    """
+_SELECT_CHAIN_STORES = text(
+    "SELECT id FROM stores WHERE chain_id IN :chain_ids ORDER BY id"
 ).bindparams(bindparam("chain_ids", expanding=True))
+
+# Driven from the chain's branches, not from `products`. The old form — products
+# WHERE EXISTS (prices JOIN stores WHERE chain_id IN …) — walked the price index
+# of the whole country to find the few thousand products a small chain carries:
+# 4.2M index rows and ~7,000 RU per chunk on TiDB, and the free tier's
+# per-query memory cap (error 8176) killed ten small chains in one night. A
+# chain's own price rows are reached through idx_price_store instead, a slice of
+# branches at a time so no single query grows with the chain.
+_SELECT_CHAIN_PRODUCT_IDS = text(
+    "SELECT DISTINCT product_id FROM prices WHERE store_id IN :store_ids"
+).bindparams(bindparam("store_ids", expanding=True))
+
+_SELECT_PRODUCTS_BY_IDS = text(
+    """
+    SELECT id, name, name_norm, manufacturer, quantity, unit_qty, is_weighted
+    FROM products
+    WHERE id IN :ids
+    ORDER BY id
+    """
+).bindparams(bindparam("ids", expanding=True))
 
 _CANON_UPSERT = text(
     """
@@ -157,6 +166,26 @@ def _confidence(name_norm: str, sig: str) -> tuple[float, bool]:
     return 0.600, True  # short AND size-less → review queue
 
 
+def _chain_product_ids(writer, chain_ids, store_slice: int = 25) -> list[int]:
+    """Every product id priced by these chains, sorted — one bounded query per
+    slice of branches (see _SELECT_CHAIN_PRODUCT_IDS)."""
+    def _stores():
+        with writer.engine.connect() as conn:
+            return [r[0] for r in conn.execute(_SELECT_CHAIN_STORES, {"chain_ids": chain_ids})]
+
+    store_ids = writer.run_with_retry(_stores, "canonical chain stores")
+    found: set[int] = set()
+    for i in range(0, len(store_ids), store_slice):
+        sids = store_ids[i : i + store_slice]
+
+        def _ids(sids=sids):
+            with writer.engine.connect() as conn:
+                return [r[0] for r in conn.execute(_SELECT_CHAIN_PRODUCT_IDS, {"store_ids": sids})]
+
+        found.update(writer.run_with_retry(_ids, "canonical chain products"))
+    return sorted(found)
+
+
 def resolve(
     engine,
     chunk: int = 5_000,
@@ -176,15 +205,23 @@ def resolve(
     # lock ordering and jittered deadlock retry as the price loader.
     writer = Loader(engine)
 
+    # A scoped run first collects the ids of every product the chain prices,
+    # then reads those products in id order, a chunk at a time.
+    scoped_ids: list[int] | None = None
+    if chain_ids:
+        scoped_ids = _chain_product_ids(writer, chain_ids)
+
     while True:
         take = chunk if limit is None else min(chunk, limit - processed)
         if take <= 0:
             break
-        params = {"after": after, "chunk": take}
-        stmt = _SELECT_PRODUCTS
-        if chain_ids:
-            stmt = _SELECT_PRODUCTS_FOR_CHAINS
-            params["chain_ids"] = chain_ids
+        if scoped_ids is not None:
+            ids = scoped_ids[processed : processed + take]
+            if not ids:
+                break
+            stmt, params = _SELECT_PRODUCTS_BY_IDS, {"ids": ids}
+        else:
+            stmt, params = _SELECT_PRODUCTS, {"after": after, "chunk": take}
         # Reads need the same protection as writes. This SELECT runs while up
         # to four sibling runners hammer the same server, and an unretried
         # connection blip here kills a chain that had nothing wrong with it.
