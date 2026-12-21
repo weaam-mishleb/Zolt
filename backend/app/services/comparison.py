@@ -21,6 +21,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from . import fulltext
+from .store_filters import LIVE_STORES_JOIN, LIVE_STORES_WHERE
 
 _TWO_PLACES = Decimal("0.01")
 _NAME_WS = re.compile(r"\s+")
@@ -526,12 +527,14 @@ def compare_basket(db: Session, city: str, items: list) -> dict:
     all_pids = sorted({pid for tiers in cand.values() for pid in tiers})
     price_rows = db.execute(
         text(
-            """
+            f"""
             SELECT s.id AS store_id, s.chain_id, s.chain_name, s.store_name,
                    s.address, s.city, pr.product_id, pr.price
             FROM stores s
+            {LIVE_STORES_JOIN}
             JOIN prices pr ON pr.store_id = s.id
             WHERE s.city = :city AND pr.product_id IN :pids
+              AND {LIVE_STORES_WHERE}
             """
         ).bindparams(bindparam("pids", expanding=True)),
         {"city": city, "pids": all_pids},

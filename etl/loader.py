@@ -212,6 +212,11 @@ class Loader:
         # `execution_options` returns a shallow copy sharing the same pool, so
         # this applies to the loader without changing isolation for the API.
         self.engine = engine.execution_options(isolation_level="READ COMMITTED")
+        # TiDB takes a different price path — see `stage_prices`. The staging
+        # merge exists to spare MySQL's InnoDB buffer pool; TiDB has none to
+        # spare, and its temporary tables live in server memory instead.
+        url = getattr(engine, "url", None)
+        self.is_tidb = (getattr(url, "host", None) or "").lower().endswith(".tidbcloud.com")
         self.batch_size = batch_size
         self.max_retries = max_retries
         self.retry_base_delay = retry_base_delay
@@ -509,6 +514,60 @@ class Loader:
     def upsert_prices(self, rows: list[dict]) -> None:
         """Direct upsert — used when not streaming through a staging session."""
         self._executemany(_PRICE_UPSERT, rows, ("product_id", "store_id"), "prices upsert")
+
+    def mark_stores_seen(self, store_ids, slice_size: int = 500) -> None:
+        """Stamp `stores.last_seen_at` for the branches a chain's price file listed.
+
+        Called once the chain's prices are in, never mid-chain: a load that
+        dies halfway must leave the previous stamps alone, or half the chain's
+        live branches would look retired. The app hides branches the chain's
+        latest load did not list (services/store_filters.py).
+        """
+        ids = sorted(set(store_ids))
+        stmt = text("UPDATE stores SET last_seen_at = NOW() WHERE id IN :ids").bindparams(
+            bindparam("ids", expanding=True)
+        )
+        for i in range(0, len(ids), slice_size):
+            chunk = ids[i : i + slice_size]
+            self._with_retry(
+                lambda c=chunk: self._commit_batch(stmt, {"ids": c}), "stores last_seen"
+            )
+
+    def refresh_availability(self, product_ids, slice_size: int = 500) -> None:
+        """Recompute `products.availability` for these products, in slices.
+
+        The staging path does this in ONE statement joined to the staging
+        table. On TiDB Cloud's free tier that statement hash-joined a full scan
+        of `products` and was killed with 8176 (tidb-server memory limit) once
+        several chains ran it at once — and the instance-wide memory pressure
+        then stalled every other writer until their reads timed out.
+
+        Sliced, each statement touches at most `slice_size` products, reaches
+        them by primary key, and counts stores through the
+        (product_id, store_id) unique index. Same result, bounded memory, and
+        every slice is its own retryable transaction. `availability <> n` keeps
+        it from rewriting unchanged rows (see _REFRESH_AVAILABILITY).
+        """
+        ids = sorted(set(product_ids))
+        stmt = text(
+            """
+            UPDATE products p
+            JOIN (
+                SELECT product_id AS pid, COUNT(DISTINCT store_id) AS n
+                FROM prices
+                WHERE product_id IN :ids
+                GROUP BY product_id
+            ) t ON t.pid = p.id
+            SET p.availability = t.n
+            WHERE p.id IN :ids AND p.availability <> t.n
+            """
+        ).bindparams(bindparam("ids", expanding=True))
+        for i in range(0, len(ids), slice_size):
+            chunk = ids[i : i + slice_size]
+            self._with_retry(
+                lambda c=chunk: self._commit_batch(stmt, {"ids": c}),
+                "availability refresh",
+            )
 
     def load_store_map(self) -> dict[tuple[str, str], int]:
         """{(chain_id, store_code): store_id} — store_code already normalized."""

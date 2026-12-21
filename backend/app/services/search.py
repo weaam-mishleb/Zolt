@@ -6,6 +6,8 @@ import re
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from .store_filters import LIVE_STORES_JOIN, LIVE_STORES_WHERE
+
 from . import fulltext
 from .cache import search_cache
 
@@ -178,11 +180,16 @@ def list_stores(
 
 def list_cities(db: Session) -> list[str]:
     """Distinct, non-empty city names — used to populate the city filter."""
+    # Only cities with a branch the comparison would actually show: a city whose
+    # sole branch is a Be Pharm, or a retired duplicate, would offer a choice
+    # that always comes back empty.
     sql = text(
-        """
-        SELECT DISTINCT city FROM stores
-        WHERE city IS NOT NULL AND city <> ''
-        ORDER BY city
+        f"""
+        SELECT DISTINCT s.city FROM stores s
+        {LIVE_STORES_JOIN}
+        WHERE s.city IS NOT NULL AND s.city <> ''
+          AND {LIVE_STORES_WHERE}
+        ORDER BY s.city
         """
     )
     return [row[0] for row in db.execute(sql).all()]

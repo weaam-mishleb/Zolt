@@ -174,10 +174,20 @@ def load_prices(
 
         seen = 0
         chain_prices = 0
-        # One staging table for the WHOLE chain: the rows land in an unindexed
-        # table as they stream, and the index maintenance happens once, in a
-        # server-side merge that moves no data over the WAN.
-        if loader is not None:
+        # MySQL: one staging table for the WHOLE chain — the rows land in an
+        # unindexed table as they stream, and the index maintenance happens once,
+        # in a server-side merge that moves no data over the WAN.
+        #
+        # TiDB: direct batched upserts instead. A TiDB temporary table is held
+        # in tidb-server memory (64 MiB by default — Rami Levy's 1.7M prices do
+        # not fit), it dies with its connection so a dropped socket fails the
+        # whole chain, and the buffer pool the merge protects does not exist
+        # there. Each direct batch is its own transaction, retried with a fresh
+        # connection.
+        direct = loader is not None and getattr(loader, "is_tidb", False)
+        touched: set[int] = set()  # product ids this chain priced (direct path)
+        stores_seen: set[int] = set()  # branches this chain's price file listed
+        if loader is not None and not direct:
             from .loader import _PRICE_COLUMNS, _PRICES_STAGE_DDL
             loader.stage_begin("prices", _PRICES_STAGE_DDL, _PRICE_COLUMNS,
                                ("product_id", "store_id"))
@@ -237,8 +247,13 @@ def load_prices(
                     }
                 )
 
+            stores_seen.update(u["store_id"] for u in upserts)
             if loader is not None and upserts:
-                loader.stage_add(upserts, "prices upsert")
+                if direct:
+                    loader.upsert_prices(upserts)
+                    touched.update(u["product_id"] for u in upserts)
+                else:
+                    loader.stage_add(upserts, "prices upsert")
 
             stats["prices"] += len(upserts)
             chain_prices += len(upserts)
@@ -248,7 +263,10 @@ def load_prices(
 
         # End of the chain: one server-side merge, sliced into bounded
         # transactions. Nothing here crosses the WAN.
-        if loader is not None:
+        if direct:
+            # Same denormalised `availability` as below, in bounded slices.
+            loader.refresh_availability(touched)
+        elif loader is not None:
             from .loader import _PRICE_UPDATE_COLUMNS, _REFRESH_AVAILABILITY
             # `availability` is denormalised onto products so search never has
             # to COUNT(DISTINCT store_id) over 8.2M price rows per keystroke.
@@ -256,6 +274,12 @@ def load_prices(
             loader.stage_commit(
                 _PRICE_UPDATE_COLUMNS, "prices upsert", post_merge=(_REFRESH_AVAILABILITY,)
             )
+
+        # Only after the whole file is in — and never for a --limit-rows smoke
+        # test, which sees a fraction of the branches and would make the rest
+        # look retired (see services/store_filters.py).
+        if loader is not None and not limit_rows and stores_seen:
+            loader.mark_stores_seen(stores_seen)
 
         print(f"  · {slug:<10} rows={seen:<9} prices upserted={chain_prices}")
         bytes_before += path.stat().st_size

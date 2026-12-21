@@ -178,7 +178,11 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false            # one bad chain must not cancel the rest
-      max-parallel: 4             # cap concurrent writers so the DB pool holds
+      # Two, not four. On TiDB Cloud's free tier every query shares one
+      # tidb-server's memory and its throughput does not scale, so four big
+      # chains at once got queries killed with 8176 (memory limit) and stalled
+      # everything else into read timeouts. Two finishes overnight comfortably.
+      max-parallel: 2
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
