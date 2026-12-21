@@ -2,43 +2,67 @@
 
 # 🛒 Zolt
 
-### Find the cheapest place to buy your grocery basket — across every branch of Israel's major supermarket chains.
+### How much does your basket cost, and which branch sells it cheapest?
 
-**שופרסל · רמי לוי · אושר עד**
+**Every Israeli supermarket chain that publishes prices · branch against branch · updated nightly**
+
+**[▶ Live demo: zolt-five.vercel.app](https://zolt-five.vercel.app)**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
+[![TiDB](https://img.shields.io/badge/TiDB_Cloud-MySQL_compatible-E30C34?logo=tidb&logoColor=white)](https://www.pingcap.com/tidb-cloud/)
 [![CI](https://github.com/weaam-mishleb/Zolt/actions/workflows/tests.yml/badge.svg)](https://github.com/weaam-mishleb/Zolt/actions/workflows/tests.yml)
-[![Tests](https://img.shields.io/badge/unit%20tests-570%20passing-3FB950)](#-testing)
+[![Tests](https://img.shields.io/badge/unit%20tests-663%20passing-3FB950)](#-testing)
 [![Test Plan](https://img.shields.io/badge/test%20plan-10%2F10-3FB950)](#-testing)
 
-A modern, full-stack, **RTL** web platform that compares a live shopping basket across
-**540+ branches** and **1.9M+ price points** sourced from the Israeli price-transparency feed.
+A full-stack, **RTL Hebrew** web app that prices a shopping basket across
+**30 chains · 2,388 branches · 263 cities · 239K products · 8.8M prices**,
+sourced from the price files Israeli retailers must publish under the Food Act.
 
 </div>
 
 ---
 
 ## 📸 Screenshots
-| Comparison Table | Home & Search |
+
+| The cheapest basket, as a shelf tag | Every branch in the city, ranked |
 |:---:|:---:|
-| ![Home Page](docs/screenshots/i1.png) | ![Comparison Table](docs/screenshots/i2.png) |
-| **Admin Panel** | **Autocomplete Search** |
-| ![Autocomplete Search](docs/screenshots/i3.png) | ![Admin Panel](docs/screenshots/i4.png) |
+| ![The cheapest basket in Tel Aviv](docs/screenshots/results.jpg) | ![Branch ranking with chain logos](docs/screenshots/ranking.jpg) |
+| **Cheaper equivalents, one tap to swap** | **Every product, every branch** |
+| ![Cheaper substitutes](docs/screenshots/substitutes.jpg) | ![Per-product price matrix](docs/screenshots/matrix.jpg) |
+
+<p align="center">
+  <img src="docs/screenshots/mobile.jpg" alt="Zolt on a phone: the result tag, the ranking and the fixed basket bar" width="320"><br>
+  <sub>On a phone the basket lives in a fixed bottom bar that opens into a sheet.</sub>
+</p>
 
 ---
 
 ## ✨ What it does
 
-1. **Search** any product (Hebrew, with autocomplete) and build a basket.
-2. **Pick a city** from a searchable combobox.
-3. **Compare** — Zolt computes `Σ(price × quantity)` for every relevant branch of the three
-   chains in that city, ranks them cheapest-first, highlights the **winner**, and clearly marks
-   branches that are **missing items**.
+1. **Build a basket.** Search in Hebrew (autocomplete), browse "what people buy this week"
+   shelves by category, or **scan a barcode** with the phone camera.
+2. **Pick a city.** A searchable combobox over all 263 cities with live branches.
+3. **Compare.** Zolt prices the basket in every live branch in that city
+   (`Σ price × quantity`, with **promotions applied**), and shows:
+   - **the winner as a yellow shelf tag**: chain logo, branch, total, and how much less it is than the national average;
+   - **a ranking of every branch**, with how much more each one costs and which items it is missing;
+   - **cheaper equivalents**: for each item, a product that costs at least 15% less per liter, kg or unit
+     *in the winning branch*, with a one-tap swap that keeps the quantity and re-runs the comparison;
+   - **a per-product matrix** across the cheapest branches, and the itemised receipt at the winner.
+4. **Save it.** Sign in (email, Google or Apple) to save and reload baskets.
+
+**New since the first version**
+- 30 chains instead of 3, with real chain logos (and a designed wordmark where a chain has none).
+- **Price history**: every night the ETL records each product's min/max price per chain, *only when it changes*,
+  laying the ground for a "was this sale really a sale?" check.
+- **Cheaper substitutes** (`POST /basket/substitutes`).
+- A redesign around the Israeli **shelf price tag**: royal blue and tag yellow, a fixed basket bar on mobile,
+  branch names cleaned up to how shoppers say them ("אריאל א'", not "אריאל א' - סופר ספיר* ת.").
+- A loading state shaped like the result, which explains a cold server instead of showing an empty box.
 
 ---
 
@@ -64,15 +88,15 @@ barcode/exact-name matching dropped competing chains. The comparison engine inst
 - extracts the **first 2–3 prominent words** of each basket item (skipping sizes, units &
   stop-words: `קוקה קולה שישיה 1.5 ליטר → [קוקה, קולה]`),
 - matches overlapping products with MySQL **`MATCH() AGAINST()`** (boolean, prefix) on a
-  `FULLTEXT` index, with a `LIKE` fallback,
+  `FULLTEXT` index, with a `LIKE` fallback (the only path on TiDB, which has no `FULLTEXT`),
 - picks the **cheapest matching product per store** to represent each item — so a competing chain
   can finally appear *and win*.
 
 ### 3. Cross-chain city normalization
-Shufersal ships city **names** (with variants), while Rami Levy & Osher Ad ship numeric **CBS
-locality codes** (`5000 → תל אביב`). [`etl/cities.py`](etl/cities.py) maps codes → names, unifies
+Some chains ship city **names** (with variants), others numeric **CBS locality codes**
+(`5000 → תל אביב`). [`etl/cities.py`](etl/cities.py) maps codes → names, unifies
 spelling/spacing/dash variants, and falls back to deriving the city from the store name — so all
-three chains share one canonical city and the per-city comparison actually works.
+30 chains share one canonical city and the per-city comparison actually works.
 
 ### 4. The WebKit RTL **sticky-scroll** fix
 Wide RTL tables glitched on Safari/WebKit when dragging the horizontal scrollbar. The fix pins the
@@ -85,6 +109,31 @@ Big cities returned 30+ branches. Results are capped to the 10 most relevant —
 branch of each chain first** (guaranteeing a mix), then the next-cheapest — with the overall winner
 always kept and ranked first.
 
+### 6. A nightly ETL that fits a **free-tier database**
+TiDB Cloud Starter caps the memory of a single query (error `8176`). A naive
+`UPDATE … JOIN` over 8.8M prices dies there. So every heavy write is **sliced** (500 products
+or branches at a time), and the nightly load runs as a **GitHub Actions matrix**, one job per chain,
+at most two in parallel ([`etl-matrix.yml`](.github/workflows/etl-matrix.yml), 00:00 UTC).
+- Each run stamps `stores.last_seen_at` for every branch the chain published; the app only compares
+  **live** branches, so a closed store drops out on its own.
+- A failed chain is retried automatically ([`etl-retry.yml`](.github/workflows/etl-retry.yml)) on the
+  same commit, and an outcome gate fails the run loudly instead of half-loading silently.
+
+### 7. **Change-only price history**
+[`Loader.record_price_history`](etl/loader.py) writes one row per *(product, chain, day)* with the
+min/max price and how many branches carry it, **only when min or max changed** since the last row.
+A same-day rerun overwrites rather than duplicates. History is per chain, not per branch, so it
+stays small (a few hundred thousand rows a year instead of billions) and a failure there is a
+warning, never a failed price load.
+
+### 8. **Cheaper substitutes** that really are the same thing
+[`services/substitutes.py`](backend/app/services/substitutes.py) normalises the messy `unit_qty`
+field (גרם/גרמים/קילוגרם, מ"ל/ליטר, יחידות) into one family per product, takes candidates that share
+the item's first meaningful words (`משקה סויה…`), keeps only those within 0.5×–2× of the original
+size, and suggests one only if it is **≥15% cheaper per unit**. Prices come from the **winning
+branch itself**, and only products that branch sells are offered, so a swap never breaks the
+"complete basket" the shopper was just shown. Three bounded queries, cached for 10 minutes.
+
 ---
 
 ## 🏗️ Architecture
@@ -92,25 +141,26 @@ always kept and ranked first.
 A classic **3-tier monolith**:
 
 ```
-┌──────────────────────┐     HTTP/JSON     ┌──────────────────────┐     SQL      ┌──────────────┐
-│   Frontend (React)   │  ───────────────▶ │   Backend (FastAPI)  │ ──────────▶  │   MySQL 8.0  │
-│  Vite · Tailwind RTL │  ◀─────────────── │  pooled SQLAlchemy   │ ◀──────────  │ stores/      │
-└──────────────────────┘                   └──────────┬───────────┘              │ products/    │
-                                                      │                          │ prices       │
-                                       APScheduler ▲  │  BackgroundTasks         └──────▲───────┘
-                                       (Sun 03:00)  │  ▼ manual trigger                 │
-                                              ┌──────┴───────────┐    upsert (1k batches)│
-                                              │  ETL (csv stream)│ ──────────────────────┘
-                                              │  Kaggle download │
-                                              └──────────────────┘
+┌──────────────────────┐     HTTP/JSON     ┌──────────────────────┐     SQL      ┌───────────────────┐
+│ Frontend (React)     │  ───────────────▶ │  Backend (FastAPI)   │ ──────────▶  │ TiDB Cloud        │
+│ Vite · Tailwind RTL  │  ◀─────────────── │  pooled SQLAlchemy   │ ◀──────────  │ (MySQL-compatible)│
+│ Vercel               │                   │  Render              │              │ stores · products │
+└──────────────────────┘                   └──────────┬───────────┘              │ prices · promos   │
+                                                      │ /admin: dispatch         │ price_history     │
+                                                      ▼                          └─────────▲─────────┘
+                                         ┌────────────────────────────┐   sliced upserts   │
+                                         │ GitHub Actions ETL matrix  │ ───────────────────┘
+                                         │ nightly 00:00 UTC, 1 job / │
+                                         │ chain · Kaggle price files │
+                                         └────────────────────────────┘
 ```
 
 | Tier | Technology |
 |------|------------|
-| **Frontend** | React 18 · Vite 5 · Tailwind CSS v4 · full RTL (`dir="rtl"`, Rubik) |
-| **Backend** | Python · FastAPI · SQLAlchemy (QueuePool) · PyMySQL · PyJWT · bcrypt · APScheduler |
-| **Database** | MySQL 8.0 (`utf8mb4`, `FULLTEXT`, unique upsert key) |
-| **ETL** | stdlib `csv` streaming · Kaggle API · batch upserts |
+| **Frontend** | React 18 · Vite 5 · Tailwind CSS v4 · full RTL · IBM Plex Sans Hebrew, Karantina, Barlow Semi Condensed · lucide-react · on **Vercel** |
+| **Backend** | Python · FastAPI · SQLAlchemy (QueuePool) · PyMySQL · PyJWT · bcrypt · Google/Apple ID tokens · on **Render** |
+| **Database** | **TiDB Cloud Starter** in production, MySQL 8.0 in Docker locally (`utf8mb4`, unique upsert keys) |
+| **ETL** | stdlib `csv` streaming · Kaggle dataset · sliced upserts · **GitHub Actions** matrix, nightly |
 
 ---
 
@@ -151,7 +201,7 @@ cd frontend && npm install && npm run dev     # http://localhost:5173
 
 ### ☁️ Deploy to production
 
-**[→ DEPLOYMENT.md](DEPLOYMENT.md)** — Vercel (frontend) · Render (FastAPI) · Railway (MySQL),
+**[→ DEPLOYMENT.md](DEPLOYMENT.md)** — Vercel (frontend) · Render (FastAPI) · TiDB Cloud or Railway (MySQL),
 with a ready [`render.yaml`](render.yaml) blueprint, [`frontend/vercel.json`](frontend/vercel.json)
 SPA config, a `python -m scripts.init_db` schema helper, and a step-by-step checklist.
 
@@ -166,6 +216,10 @@ SPA config, a `python -m scripts.init_db` schema helper, and a step-by-step chec
 | `GET /stores/cities` | Distinct cities (for the combobox) |
 | `POST /basket/compare` | Compare a basket → ranked branches, winner, missing items, **applied promotions** |
 | `POST /basket/summary` | Basket summary: estimated national-average cost (FR-3.6) |
+| `POST /basket/substitutes` | Cheaper equivalents per item, per liter / kg / unit, optionally priced at one branch (`store_id`) |
+| `GET /discovery` · `GET /discovery/{slug}` | "What people buy this week" shelves, by category |
+| `POST /auth/register` · `POST /auth/login` · `POST /auth/oauth/{provider}` · `GET /auth/me` | Shopper accounts: email + password, or a Google / Apple ID token → JWT |
+| `GET /carts` · `POST /carts` · `GET /carts/{id}` · `DELETE /carts/{id}` | 🔒 Saved baskets |
 | `POST /admin/login` | Admin login (bcrypt) → JWT (24h) |
 | `POST /admin/etl/run` | 🔒 Dispatch the ETL to GitHub Actions (`workflow_dispatch`); in-process fallback in dev |
 | `GET /admin/etl/status` · `GET /admin/scheduler` | 🔒 Live ETL progress % (from `etl_jobs`) / scheduler state |
@@ -179,20 +233,23 @@ SPA config, a `python -m scripts.init_db` schema helper, and a step-by-step chec
 - **`products`** — keyed by barcode: `UNIQUE(barcode)` + `FULLTEXT(name)` (search & fuzzy match).
 - **`prices`** — FKs to products & stores, with the **critical** `UNIQUE(product_id, store_id)` that
   powers the ETL's idempotent upserts.
+- **`promotions`** / **`promotion_items`** — each chain's promotions and the products they cover.
+- **`price_history`** — `PK(product_id, chain_id, observed_on)`: min/max price and branch count, written only on change.
+- **`users`** / **`saved_carts`** — shopper accounts and their baskets. **`etl_jobs`** — run log and live progress.
 
-Loaded dataset (full catalog): **~1.98M prices · ~50K products · 540 branches** —
-Shufersal 71% · Rami Levy 24% · Osher Ad 5%.
+Live dataset (Dec 2026): **8.8M prices · 239K products · 2,388 branches in 263 cities · 30 chains ·
+1.76M promotions covering 7.1M product links.**
 
 ---
 
 ## 🧪 Testing
 
 ```bash
-make test                          # 570 backend unit tests
+make test                          # 663 backend unit tests
 python -m scripts.run_test_plan    # the 10 documented Test-Plan cases (TC-1...TC-10)
 ```
 
-- **570** unit tests (comparison ranking, promotion rule engine, promo-format adapters, twin-store dedup, fuzzy tokenization, money rounding, city normalization, API validation).
+- **663** unit tests (comparison ranking, promotion rule engine, promo-format adapters, twin-store dedup, fuzzy tokenization, money rounding, city normalization, price history, substitutes, auth and saved carts, API validation).
 - **CI gate** — [`tests.yml`](.github/workflows/tests.yml) runs ruff + the unit suite +
   the frontend build on every push/PR to `main`, so a broken commit is caught before
   Render/Vercel auto-deploy it.
@@ -207,12 +264,14 @@ python -m scripts.run_test_plan    # the 10 documented Test-Plan cases (TC-1...T
 
 ```
 Zolt/
-├── docker-compose.yml          # MySQL 8.0
+├── docker-compose.yml          # MySQL 8.0 for local development
 ├── Makefile                    # setup / run / stop / etl / test
-├── db/init/01_schema.sql       # stores · products · prices
-├── backend/app/                # FastAPI: routers, services, security, scheduler
-├── etl/                        # csv-streaming ETL, city normalization, Kaggle downloader
-├── frontend/src/               # React app: SearchBar, BasketSidebar, ComparisonTable, Admin
+├── db/init/                    # 01_schema … 09_price_history: schema, applied in order
+├── backend/app/                # FastAPI: routers, services (comparison, promotions, substitutes), auth
+├── etl/                        # csv-streaming ETL, city normalization, price history, promotions
+├── .github/workflows/          # tests, nightly ETL matrix, automatic retry
+├── frontend/src/               # React app: PriceTag, StoreRanking, Substitutes, ComparisonTable, MobileBasketBar
+├── frontend/public/chains/     # chain logos
 ├── scripts/                    # debug + Test-Plan runner
 ├── docs/screenshots/           # README images
 ├── secrets/                    # kaggle.json (git-ignored)
@@ -223,6 +282,6 @@ Zolt/
 
 <div align="center">
 
-Built with care — from a memory-tuned ETL to a Stripe/Vercel-grade RTL UI. 🛒💚
+Built with care — from a memory-tuned ETL to a shelf-tag RTL UI. 🛒💛
 
 </div>

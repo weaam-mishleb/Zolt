@@ -1,12 +1,14 @@
 # Screenshots
 
-Drop the following PNGs here (referenced from the root `README.md`):
+Images referenced from the root `README.md`, taken from the app in December 2026
+(a five-item basket compared in Tel Aviv).
 
-| File | What to capture |
-|------|-----------------|
-| `home.png` | The home page — hero + search bar + empty basket |
-| `search.png` | The autocomplete search dropdown with results |
-| `comparison.png` | The main comparison table (winner highlighted, horizontal scroll) |
-| `admin.png` | The admin panel (`/admin`) — login or the dashboard |
+| File | What it shows |
+|------|---------------|
+| `results.jpg` | Desktop: the winning branch as a shelf tag, with the basket on the side |
+| `ranking.jpg` | Every branch in the city, ranked, with chain logos |
+| `substitutes.jpg` | Cheaper equivalents, with a swap button per item |
+| `matrix.jpg` | Price of each product in each of the cheapest branches |
+| `mobile.jpg` | The same result on a 375px phone, with the fixed basket bar |
 
-Recommended width ~1400px, PNG, light mode.
+The older `i1.png`–`i4.png` show the first design and are no longer referenced.
