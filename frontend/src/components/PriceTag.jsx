@@ -16,7 +16,7 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
   return (
     <section
       aria-label={`הסל הכי זול ב${city}`}
-      className="tag-land relative overflow-hidden rounded-[var(--radius-tag)] bg-tag text-ink shadow-[0_2px_0_var(--color-tag-deep),0_18px_30px_-18px_rgba(22,33,62,0.45)]"
+      className="tag-land relative overflow-hidden rounded-[var(--radius-tag)] bg-tag text-ink shadow-[0_2px_0_var(--color-tag-deep),0_0_0_1px_rgba(255,229,0,0.6),0_10px_44px_-6px_rgba(255,214,0,0.75)]"
     >
       <p className="bg-ink px-4 py-1.5 text-[13px] font-semibold text-tag sm:px-5">
         הסל הכי זול ב{city}

@@ -22,29 +22,29 @@ const CHAINS = {
   '7290492000005': { mark: 'דא', bg: '#2E9B57' }, // דור אלון
   '7290058156016': { mark: 'סס' }, // סופר ספיר
   '7290058140886': { mark: 'רל', bg: '#1F5FAD' }, // רמי לוי
-  '7290058160839': { mark: 'נח' }, // נתיב החסד
+  '7290058160839': { word: ['נתיב', 'החסד'], bg: '#2D5D8A' }, // נתיב החסד
   '7290058108879': { mark: 'קס' }, // קינג סטור
   '7290058159628': { mark: 'מ' }, // מעיין 2000
   '7290661400001': { mark: 'מה' }, // מחסני השוק
-  '7290000000003': { mark: 'סמ' }, // סיטי מרקט
+  '7290000000003': { word: ['סיטי', 'מרקט'], bg: '#C8102E' }, // סיטי מרקט
   '7290058173198': { mark: 'זב' }, // זול ובגדול
   '7290696200003': { mark: 'V', bg: '#EE7D31' }, // ויקטורי
   '7290873255550': { mark: 'טט' }, // טיב טעם
-  '7290058148776': { mark: 'שה' }, // שוק העיר
+  '7290058148776': { word: ['שוק', 'העיר'], bg: '#2F6F73' }, // שוק העיר
   '7290803800003': { mark: 'י' }, // יוחננוף
-  '7290058134977': { mark: 'שב' }, // שפע ברכת השם
+  '7290058134977': { word: ['שפע', 'ברכת השם'], bg: '#5B4B8A' }, // שפע ברכת השם
   '7290058249350': { mark: 'W', bg: '#009DE0' }, // וולט מרקט
   '7290785400000': { mark: 'קט' }, // קשת טעמים
-  '7290058177776': { mark: 'סי' }, // סופר יודה
+  '7290058177776': { word: ['סופר', 'יודה'], bg: '#1F6FD1' }, // סופר יודה
   '7290103152017': { mark: 'אע', bg: '#1E5AA8' }, // אושר עד
-  '7290875100001': { mark: 'ב' }, // ברקת
+  '7290875100001': { word: ['ברקת'], bg: '#0E7A5A' }, // ברקת
   '7290700100008': { mark: 'חח' }, // חצי חינם
   '7290639000004': { mark: 'S', bg: '#B5261E' }, // סטופמרקט
-  '7290526500006': { mark: 'סד' }, // סאלח דבאח
-  '7291059100008': { mark: 'פ' }, // פוליצר
-  '7290058289400': { mark: 'מי' }, // משנת יוסף
-  '5144744100002': { mark: 'מי' }, // משנת יוסף (second id)
-  '7290455000004': { mark: 'חכ' }, // ח. כהן
+  '7290526500006': { word: ['סאלח', 'דבאח'], bg: '#8A5A2B' }, // סאלח דבאח
+  '7291059100008': { word: ['פוליצר'], bg: '#B5261E' }, // פוליצר
+  '7290058289400': { word: ['משנת', 'יוסף'], bg: '#3F4966' }, // משנת יוסף
+  '5144744100002': { word: ['משנת', 'יוסף'], bg: '#3F4966' }, // משנת יוסף (second id)
+  '7290455000004': { word: ['ח. כהן'], bg: '#7A3E5E' }, // ח. כהן
 }
 
 // Real logo files, served from public/chains/. Sources: the chain's own site
@@ -69,6 +69,7 @@ const LOGO_FILES = {
   '7290058249350': '/chains/wolt.jpg',
   '7290785400000': '/chains/keshet-teamim.png',
   '7290639000004': '/chains/stop-market.png',
+  '7290873255550': '/chains/tiv-taam.png',
 }
 
 // Muted, distinct, all readable with white text — and none of them the tag
@@ -105,7 +106,25 @@ export default function ChainLogo({ chainId, name, size = 32, className = '' }) 
     )
   }
 
-  const mark = known.mark || initials(name)
+  // A chain with no public logo gets its name set as a small wordmark, in the
+  // same spirit as the real logos (most of which are wordmarks too). Below
+  // 24px a word is unreadable, so tiny frames fall back to the initial.
+  if (known.word && size >= 24) {
+    const two = known.word.length > 1
+    return (
+      <span
+        aria-hidden="true"
+        style={{ ...box, background: known.bg, fontSize: Math.round(size * (two ? 0.3 : 0.36)) }}
+        className={`flex shrink-0 flex-col items-center justify-center font-bold leading-[1.05] text-white shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] ${className}`}
+      >
+        {known.word.map((w) => (
+          <span key={w} className="whitespace-nowrap">{w}</span>
+        ))}
+      </span>
+    )
+  }
+
+  const mark = known.mark || (known.word ? known.word[0][0] : initials(name))
   const bg = known.bg || FALLBACK[hash(chainId || name || '') % FALLBACK.length]
   return (
     <span

@@ -296,7 +296,7 @@ export default function App() {
         }`}
       >
         <section className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <h1 className="font-display text-[3.6rem] font-bold leading-[0.9] tracking-tight sm:text-[5rem]">
+          <h1 className="text-[2.5rem] font-light leading-[1.1] tracking-[-0.02em] sm:text-[3.5rem]">
             כמה עולה הסל שלכם?
           </h1>
           <p className="mb-5 mt-3 max-w-[46ch] text-[15px] leading-relaxed text-ink-soft">
