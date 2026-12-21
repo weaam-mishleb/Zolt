@@ -569,6 +569,121 @@ class Loader:
                 "availability refresh",
             )
 
+    def record_price_history(self, store_ids, product_ids, slice_size: int = 500) -> int:
+        """Append today's chain-level price to `price_history` where it moved.
+
+        For every product this chain priced, the chain's MIN/MAX price and
+        branch count are taken over the branches its file listed (`store_ids`),
+        compared with the latest history row for that product + chain, and
+        written only when min or max changed, or when there is no history yet.
+        A night where nothing moved therefore writes nothing.
+
+        Bounded like `refresh_availability`, because TiDB's free tier kills any
+        statement that outgrows its memory quota (8176): each slice is two
+        small indexed reads and one upsert of at most `slice_size` × chains
+        rows, every one its own retryable transaction. `observed_on` is the
+        server's CURRENT_DATE and the upsert is keyed on it, so a same-day
+        rerun overwrites that day's row instead of adding a second one.
+
+        Returns the number of history rows written.
+        """
+        sids = sorted(set(store_ids))
+        pids = sorted(set(product_ids))
+        if not sids or not pids:
+            return 0
+
+        current_sql = text(
+            """
+            SELECT pr.product_id, s.chain_id,
+                   MIN(pr.price) AS min_price, MAX(pr.price) AS max_price,
+                   COUNT(*) AS store_count
+            FROM prices pr
+            JOIN stores s ON s.id = pr.store_id
+            WHERE pr.store_id IN :sids AND pr.product_id IN :pids
+            GROUP BY pr.product_id, s.chain_id
+            """
+        ).bindparams(bindparam("sids", expanding=True), bindparam("pids", expanding=True))
+        latest_sql = text(
+            """
+            SELECT h.product_id, h.chain_id, h.min_price, h.max_price
+            FROM price_history h
+            JOIN (
+                SELECT product_id, chain_id, MAX(observed_on) AS d
+                FROM price_history
+                WHERE product_id IN :pids AND chain_id IN :cids
+                GROUP BY product_id, chain_id
+            ) m ON m.product_id = h.product_id
+               AND m.chain_id = h.chain_id
+               AND m.d = h.observed_on
+            """
+        ).bindparams(bindparam("pids", expanding=True), bindparam("cids", expanding=True))
+        upsert_sql = text(
+            """
+            INSERT INTO price_history
+                (product_id, chain_id, observed_on, min_price, max_price, store_count)
+            VALUES
+                (:product_id, :chain_id, :observed_on, :min_price, :max_price, :store_count)
+            ON DUPLICATE KEY UPDATE
+                min_price   = VALUES(min_price),
+                max_price   = VALUES(max_price),
+                store_count = VALUES(store_count)
+            """
+        )
+
+        def read(stmt, params):
+            def op():
+                with self.engine.connect() as conn:
+                    return [tuple(r) for r in conn.execute(stmt, params)]
+
+            return op
+
+        # The SERVER's date, read once and bound as a parameter. Writing
+        # CURRENT_DATE inside VALUES (...) looks equivalent but is not: PyMySQL
+        # only rewrites executemany into one multi-row INSERT when VALUES holds
+        # nothing but placeholders, so it silently fell back to one round trip
+        # per row — 13 rows/s against TiDB, measured.
+        today = self._with_retry(read(text("SELECT CURRENT_DATE"), {}), "price history (date)")[0][0]
+
+        written = 0
+        what = "price history"
+        for i in range(0, len(pids), slice_size):
+            chunk = pids[i : i + slice_size]
+            current = self._with_retry(
+                read(current_sql, {"sids": sids, "pids": chunk}), f"{what} (current)"
+            )
+            if not current:
+                continue
+            chains = sorted({chain for _, chain, *_ in current})
+            latest = {
+                (pid, chain): (lo, hi)
+                for pid, chain, lo, hi in self._with_retry(
+                    read(latest_sql, {"pids": chunk, "cids": chains}), f"{what} (latest)"
+                )
+            }
+            rows = [
+                {
+                    "product_id": pid,
+                    "chain_id": chain,
+                    "observed_on": today,
+                    "min_price": lo,
+                    "max_price": hi,
+                    "store_count": min(int(n), 65535),
+                }
+                for pid, chain, lo, hi, n in current
+                if latest.get((pid, chain)) != (lo, hi)
+            ]
+            if not rows:
+                continue
+            rows = _lock_ordered(rows, ("product_id", "chain_id"))
+            for j in range(0, len(rows), self.batch_size):
+                batch = rows[j : j + self.batch_size]
+                self._with_retry(lambda b=batch: self._commit_batch(upsert_sql, b), what)
+                written += len(batch)
+                self.rows_written[what] += len(batch)
+                self._rows_since_beat += len(batch)
+                self._beat(what)
+        return written
+
     def load_store_map(self) -> dict[tuple[str, str], int]:
         """{(chain_id, store_code): store_id} — store_code already normalized."""
 

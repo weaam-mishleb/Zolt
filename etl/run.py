@@ -185,7 +185,9 @@ def load_prices(
         # there. Each direct batch is its own transaction, retried with a fresh
         # connection.
         direct = loader is not None and getattr(loader, "is_tidb", False)
-        touched: set[int] = set()  # product ids this chain priced (direct path)
+        # Product ids this chain priced, on every path: the TiDB availability
+        # refresh needs them, and so does the price-history record below.
+        touched: set[int] = set()
         stores_seen: set[int] = set()  # branches this chain's price file listed
         if loader is not None and not direct:
             from .loader import _PRICE_COLUMNS, _PRICES_STAGE_DDL
@@ -249,9 +251,9 @@ def load_prices(
 
             stores_seen.update(u["store_id"] for u in upserts)
             if loader is not None and upserts:
+                touched.update(u["product_id"] for u in upserts)
                 if direct:
                     loader.upsert_prices(upserts)
-                    touched.update(u["product_id"] for u in upserts)
                 else:
                     loader.stage_add(upserts, "prices upsert")
 
@@ -280,6 +282,22 @@ def load_prices(
         # look retired (see services/store_filters.py).
         if loader is not None and not limit_rows and stores_seen:
             loader.mark_stores_seen(stores_seen)
+            # Change-only price history, under the same guard: a smoke run
+            # sees a fraction of the branches, so its MIN/MAX would be wrong.
+            # Never fatal — the prices are already in, and losing one night of
+            # history is far cheaper than failing the chain over it.
+            t_hist = time.time()
+            try:
+                written = loader.record_price_history(stores_seen, touched)
+            except Exception as exc:  # noqa: BLE001 — history must not fail the load
+                print(
+                    f"  ! {slug}: price history NOT recorded "
+                    f"({type(exc).__name__}: {str(exc)[:300]}) — prices loaded fine",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"  · {slug:<10} price history rows written={written} "
+                      f"({time.time() - t_hist:.1f}s)")
 
         print(f"  · {slug:<10} rows={seen:<9} prices upserted={chain_prices}")
         bytes_before += path.stat().st_size
