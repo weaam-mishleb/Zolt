@@ -9,6 +9,7 @@ import CartBreakdown from './components/promotions/CartBreakdown.jsx'
 import ToastStack, { useToasts } from './components/Toast.jsx'
 import AuthModal from './components/AuthModal.jsx'
 import Substitutes from './components/Substitutes.jsx'
+import CompareLoading from './components/CompareLoading.jsx'
 import { BottomSheet, MobileBasketBar } from './components/MobileBasketBar.jsx'
 import { useMediaQuery } from './hooks/useMediaQuery.js'
 import { basketSummary, compareBasket, getCities, lookupBarcode, saveCart } from './api'
@@ -328,10 +329,7 @@ export default function App() {
 
         <section ref={resultsRef} className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
           {comparing && (
-            <div className="mt-8 space-y-3" aria-live="polite">
-              <div className="h-40 animate-pulse rounded-[var(--radius-tag)] bg-tag-soft" />
-              <p className="text-center text-sm text-mute">משווים את הסל בין הסניפים ב{city}…</p>
-            </div>
+            <CompareLoading city={city} />
           )}
 
           {compareError && !comparing && (
