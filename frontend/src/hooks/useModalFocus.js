@@ -29,7 +29,8 @@ export function useModalFocus(windowRef, panelRef, open) {
     panelRef.current.focus()
     return () => {
       behind.forEach((el) => (el.inert = false))
-      if (before?.isConnected) before.focus()
+      // In Safari this can be all of <main>, which would scroll to its top.
+      if (before?.isConnected) before.focus({ preventScroll: true })
     }
   }, [windowRef, panelRef, open])
 }

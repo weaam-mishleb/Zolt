@@ -85,7 +85,11 @@ export default function SearchBar({ onAdd, onScanClick }) {
       className="relative"
       onBlur={(e) => {
         const to = e.relatedTarget
-        if (to && !boxRef.current.contains(to) && !inWindow(to)) setOpen(false)
+        // Safari does not focus a pressed button but the nearest thing around it
+        // that takes focus: <main>. Closing then would take the button away
+        // before the click reaches it.
+        if (!to || to.contains(boxRef.current) || boxRef.current.contains(to) || inWindow(to)) return
+        setOpen(false)
       }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
