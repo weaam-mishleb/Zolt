@@ -229,6 +229,52 @@ def test_the_whole_basket_is_matched_in_one_pass(monkeypatch):
     assert len(db.sql) == 1
 
 
+def _reachable(name: str, head: str) -> bool:
+    """Would the index ranges for `head` include `name`? (Final letters equal their
+    base form, as they do in the database's ordering.)"""
+    _, params = comparison._lead_ranges({head})
+    low = {k: comparison._definal(v) for k, v in params.items()}
+    name = comparison._definal(name)
+    return (
+        name < "a"
+        or any(v <= name < low["x" + k[1:]] for k, v in low.items() if k[0] == "w")
+        or name.startswith(low["h0"][:-1])
+    )
+
+
+@pytest.mark.parametrize("name, head", [
+    ("במבה אסם 80 גרם", "במבה"),
+    ("מגבון לח", "מגבוני"),             # a shorter form of the head word
+    ("מגבוני תינוק", "מגבון"),
+    ("10*80 גרם במבה", "במבה"),         # leads with something that is no head word
+    ('"במבה" אסם', "במבה"),
+    ("- במבה", "במבה"),
+    ("ק. במבה", "במבה"),
+    ("מארז במבה", "במבה"),
+    ('יח"ד במבה', "במבה"),
+])
+def test_the_index_reaches_every_name_the_head_rule_accepts(name, head):
+    assert _reachable(name, head)
+
+
+def test_the_index_skips_other_products():
+    assert not _reachable("שמן קוקוס", "קוקוס")
+    assert not _reachable("ביסלי גריל", "במבה")
+
+
+def test_a_name_of_numbers_alone_is_still_looked_up_everywhere():
+    class _Names:
+        sql = ""
+
+        def execute(self, stmt, params):
+            self.sql = str(stmt)
+            return _Result([(4, "7290 1000", 1)])
+
+    db = _Names()
+    assert comparison._like_ids(db, {1: ([], ["7290", "1000"])}) == {1: [4]}
+    assert "FORCE INDEX" not in db.sql
+
+
 def test_summary_averages_over_all_chains_and_counts_covered_items():
     class _Coverage:
         queries = 0

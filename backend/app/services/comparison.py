@@ -226,23 +226,73 @@ def _like_ids(
 ) -> dict[int, list[int]]:
     """Precise LIKE fallback: require ALL tokens as substrings (not just one).
 
-    No index helps a LIKE '%word%', so it reads every product name. One pass
-    answers for the whole basket; a pass per item used up the database's monthly
-    allowance about eight times as fast.
+    No index helps a LIKE '%word%', and reading all 250,000 names took a second,
+    or three with a few shoppers at once. But `_head_ok` keeps only candidates
+    that lead with the item's own head word, and those the name index can find.
     """
+    found: dict[int, list[int]] = {}
+    headed = {pid: tokens for pid, tokens in wanted.items() if tokens[0]}
+    if headed:
+        found.update(_like_pass(db, headed, *_lead_ranges({b[0] for b, _ in headed.values()})))
+    # Nothing but numbers to go by: such a name can match anywhere.
+    bare = {pid: tokens for pid, tokens in wanted.items() if not tokens[0]}
+    if bare:
+        found.update(_like_pass(db, bare, "", {}))
+    return found
+
+
+# Every letter a one-letter word can be, and the longer words that are skipped
+# when looking for a name's head word.
+_SKIPPED_LEADS = (
+    [chr(c) for c in range(ord("א"), ord("ת") + 1)]
+    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+    + sorted(w for w in _STOP_TOKENS if len(w) > 1)
+)
+
+
+def _lead_ranges(heads: set[str]) -> tuple[str, dict[str, str]]:
+    """SQL (and its parameters) for every name `_head_ok` could accept for `heads`.
+
+    That is a name that starts with the head word, or with a shorter word the
+    head word starts with ('מגבון' for 'מגבוני'), or with something that is not a
+    head word at all: a number, a sign, a single letter, a unit. It may let in
+    too much, never too little; the caller still filters.
+    """
+    words = set(_SKIPPED_LEADS)
+    for head in heads:
+        words.update(head[:k] for k in range(2, len(head)))
+    # Spaces, signs and digits sort before 'a', so this range is "the word, and
+    # then no further letter".
+    parts = ["name_norm < 'a'"]
     params: dict[str, str] = {}
+    for n, word in enumerate(sorted(words)):
+        parts.append(f"(name_norm >= :w{n} AND name_norm < :x{n})")
+        params |= {f"w{n}": word, f"x{n}": word + "a"}
+    for n, head in enumerate(sorted(heads)):
+        parts.append(f"name_norm LIKE :h{n}")
+        params[f"h{n}"] = f"{head}%"
+    return f"({' OR '.join(parts)}) AND", params
+
+
+def _like_pass(
+    db: Session, wanted: dict[int, tuple[list[str], list[str]]], leads: str, params: dict[str, str]
+) -> dict[int, list[int]]:
+    """One query for all of `wanted`, limited to the names in `leads` if given."""
+    params = dict(params)
     conditions = []
     for n, (brand, sizes) in enumerate(wanted.values()):
         tokens = brand + sizes
-        conditions.append(" AND ".join(f"name LIKE :t{n}_{i}" for i in range(len(tokens))))
+        conditions.append(" AND ".join(f"name_norm LIKE :t{n}_{i}" for i in range(len(tokens))))
         params.update({f"t{n}_{i}": f"%{token}%" for i, token in enumerate(tokens)})
     # The database also says WHICH item each row matched, so that its own rules
     # for comparing letters apply and not Python's.
     flags = ", ".join(f"({c}) AS m{n}" for n, c in enumerate(conditions))
+    # Left to itself the planner still reads the whole table.
+    index = "FORCE INDEX (idx_products_name_norm)" if leads else ""
     rows = db.execute(
         text(
-            f"SELECT id, name, {flags} FROM products "
-            f"WHERE {' OR '.join(f'({c})' for c in conditions)}"
+            f"SELECT id, name, {flags} FROM products {index} "
+            f"WHERE {leads} ({' OR '.join(f'({c})' for c in conditions)})"
         ),
         params,
     ).all()
