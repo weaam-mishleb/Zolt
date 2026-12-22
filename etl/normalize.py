@@ -30,7 +30,7 @@ import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-from .cities import normalize_city
+from .cities import normalize_city, store_city_override
 from .config import CHAIN_DISPLAY_NAMES
 
 # Values that mean "no data" in the feed.
@@ -200,6 +200,13 @@ def normalize_store(row: dict, chain_name_default: str) -> dict | None:
     store_code = norm_code(row.get("storeid"))
     if not chain_id or not store_code:
         return None
+    sub_chain_id = norm_code(row.get("subchainid")) or ""
+    # Unify across chains: Shufersal sends a (variant) name, Rami Levy / Osher
+    # Ad send a numeric CBS code — fall back to the store name when needed, and
+    # last to the hand-checked per-branch list for branches that name no city.
+    city = normalize_city(row.get("city"), row.get("storename"), row.get("address")) or (
+        store_city_override(chain_id, sub_chain_id, store_code)
+    )
     return {
         "chain_id": chain_id,
         # The override wins over the feed's own `chainname`: a supplier that
@@ -210,13 +217,11 @@ def normalize_store(row: dict, chain_name_default: str) -> dict | None:
             or clean_str(row.get("chainname"))
             or chain_name_default
         ),
-        "sub_chain_id": norm_code(row.get("subchainid")) or "",
+        "sub_chain_id": sub_chain_id,
         "store_code": store_code,
         "store_name": clean_str(row.get("storename")),
         "address": clean_address(row.get("address")),
-        # Unify across chains: Shufersal sends a (variant) name, Rami Levy / Osher
-        # Ad send a numeric CBS code — fall back to the store name when needed.
-        "city": normalize_city(row.get("city"), row.get("storename"), row.get("address")),
+        "city": city,
         "zip_code": clean_str(row.get("zipcode")),
     }
 

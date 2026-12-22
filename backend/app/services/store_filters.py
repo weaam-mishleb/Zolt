@@ -36,9 +36,20 @@ LIVE_STORES_JOIN = """
     ) chain_load ON chain_load.cid = s.chain_id
 """
 
+# Single branches that are not shops at all.
+EXCLUDED_STORES = (
+    ("7290058249350", "0", "38"),  # Wolt Market → "Wolt Market Israel Test Venue"
+)
+
 _excluded = " AND ".join(
-    f"NOT (s.chain_id = '{chain}' AND s.sub_chain_id = '{sub}')"
-    for chain, sub in EXCLUDED_SUB_CHAINS
+    [
+        f"NOT (s.chain_id = '{chain}' AND s.sub_chain_id = '{sub}')"
+        for chain, sub in EXCLUDED_SUB_CHAINS
+    ]
+    + [
+        f"NOT (s.chain_id = '{chain}' AND s.sub_chain_id = '{sub}' AND s.store_code = '{code}')"
+        for chain, sub, code in EXCLUDED_STORES
+    ]
 )
 
 # A chain that has never been stamped (latest IS NULL — data loaded before this

@@ -19,3 +19,8 @@ def test_comparison_and_city_list_use_the_rule():
                search.list_cities):
         src = inspect.getsource(fn)
         assert "LIVE_STORES_JOIN" in src and "LIVE_STORES_WHERE" in src
+
+
+def test_wolt_test_venue_is_excluded():
+    assert ("7290058249350", "0", "38") in store_filters.EXCLUDED_STORES
+    assert "s.store_code = '38'" in store_filters.LIVE_STORES_WHERE

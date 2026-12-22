@@ -13,6 +13,15 @@ import { storeLabel } from '../utils/storeLabel.js'
  * so the shopper can tell before tapping.
  */
 const UNKNOWN = 'עיר לא ידועה'
+const ONLINE = 'קניות אונליין'
+
+// A chain's web shop is published as a branch with no city; its name or
+// "address" gives it away ("אינטרנט", "משלוחים", a URL).
+const ONLINE_RE = /אינטרנט|משלוחים|אתר|online|https?:|www\.|\.co\b|\.org\b/i
+function cityOf(b) {
+  if (b.city) return b.city
+  return ONLINE_RE.test(`${b.store_name || ''} ${b.address || ''}`) ? ONLINE : UNKNOWN
+}
 
 export default function ChainPage({ chainId, navigate }) {
   const [chain, setChain] = useState(null)
@@ -33,7 +42,7 @@ export default function ChainPage({ chainId, navigate }) {
   const byCity = useMemo(() => {
     const m = new Map()
     for (const b of branches ?? []) {
-      const c = b.city || UNKNOWN
+      const c = cityOf(b)
       if (!m.has(c)) m.set(c, [])
       m.get(c).push(b)
     }
@@ -51,10 +60,11 @@ export default function ChainPage({ chainId, navigate }) {
     else setCity(c)
   }
 
-  // Alphabetical, with branches the feed gave no city to at the very end.
+  // Alphabetical; the web shop and branches with no known city come last.
+  const rank = (c) => (c === ONLINE ? 1 : c === UNKNOWN ? 2 : 0)
   const cities = [...byCity.keys()]
     .filter((c) => !filter.trim() || c.includes(filter.trim()))
-    .sort((a, b) => (a === UNKNOWN) - (b === UNKNOWN) || a.localeCompare(b, 'he'))
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'he'))
   const name = chainName(chainId, chain?.chain_name ?? branches?.[0]?.chain_name)
   const cityBranches = city ? byCity.get(city) ?? [] : []
 

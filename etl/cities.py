@@ -585,3 +585,24 @@ def _resolve_city(raw_city, store_name=None, address=None) -> str | None:
 
     # Hebrew city name (Shufersal): map known variants, else keep cleaned name.
     return CITY_ALIASES.get(cleaned, cleaned)
+
+
+# ── Per-branch overrides ─────────────────────────────────────────
+# A few dozen live branches carry no city at all, and nothing in their name or
+# address names one either ("Am-pm שנקין59", "וולט באקה", "נטו ח. אגמים").
+# etl/store_cities.json maps each, by its feed identity, to a city checked by
+# hand; the `why` beside each entry is the evidence. It only fills a gap: a
+# city the feed does give, or that the resolver can read, always wins.
+_STORE_CITIES_FILE = pathlib.Path(__file__).with_name("store_cities.json")
+_store_cities: dict[str, str] | None = None
+
+
+def store_city_override(chain_id, sub_chain_id, store_code) -> str | None:
+    global _store_cities
+    if _store_cities is None:
+        try:
+            data = json.loads(_STORE_CITIES_FILE.read_text(encoding="utf-8"))
+            _store_cities = {k: v["city"] for k, v in data.get("stores", {}).items()}
+        except FileNotFoundError:
+            _store_cities = {}
+    return _store_cities.get(f"{chain_id}/{sub_chain_id or ''}/{store_code}")
