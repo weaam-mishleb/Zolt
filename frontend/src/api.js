@@ -102,6 +102,12 @@ export function getCategory(slug, limit = 50) {
   return httpWakeful(`/discovery/${encodeURIComponent(slug)}?limit=${limit}`)
 }
 
+// A product's other flavors and sizes, and similar products. With a city, each
+// carries its cheapest price there.
+export function getFamily(productId, city) {
+  return httpWakeful(`/products/${productId}/family${city ? `?city=${encodeURIComponent(city)}` : ''}`)
+}
+
 export function getCities() {
   return httpWakeful('/stores/cities')
 }

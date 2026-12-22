@@ -21,6 +21,18 @@ class ProductOut(BaseModel):
     availability: int | None = None      # branches carrying it (search ranking + UI)
 
 
+class FamilyProduct(ProductOut):
+    flavor: str | None = None            # as printed: 'קרם נוגט'
+    flavors: list[str] = []              # what to filter by: ['נוגט']
+    price: float | None = None           # cheapest in the city, when one was given
+
+
+class ProductFamily(BaseModel):
+    product: FamilyProduct
+    family: list[FamilyProduct]          # same line: its other flavors and sizes
+    similar: list[FamilyProduct]         # same kind, other lines and brands
+
+
 class StoreOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

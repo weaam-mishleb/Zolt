@@ -25,6 +25,17 @@ def _boolean_expr(q: str) -> str:
     return " ".join(f"+{t}*" for t in tokens)
 
 
+# One brand word, two alphabets: the feeds write 'מעדן פרו' and 'לחם PRO'.
+LATIN = {"pro": "פרו", "go": "גו", "zero": "זירו", "light": "לייט", "diet": "דיאט"}
+_ALPHABETS = LATIN | {v: k for k, v in LATIN.items()}
+
+
+def _other_alphabet(q: str) -> str | None:
+    """'מעדן pro' → 'מעדן פרו', or None when there is nothing to swap."""
+    swapped = " ".join(_ALPHABETS.get(w.lower(), w) for w in q.split())
+    return swapped if swapped != " ".join(q.split()) else None
+
+
 def _remember(key, rows: list[dict]) -> list[dict]:
     """Cache and return. A COPY goes in, so a caller mutating the list it got
     back cannot corrupt what the next request sees."""
@@ -32,7 +43,7 @@ def _remember(key, rows: list[dict]) -> list[dict]:
     return rows
 
 
-def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
+def search_products(db: Session, q: str, limit: int = 10, swap: bool = True) -> list[dict]:
     """Search products by name, barcode or manufacturer (FR-2.1), one entry per
     distinct name.
 
@@ -56,6 +67,7 @@ def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
     Primary path: FULLTEXT boolean search with prefix wildcards (fast, ranked).
     Fallback: LIKE substring match on name OR manufacturer — covers very short
     queries and tokens below the FULLTEXT minimum token length.
+    Nothing at all: once more with 'pro' spelled 'פרו' or the other way (`swap`).
     """
     q = q.strip()
     if not q:
@@ -142,6 +154,8 @@ def search_products(db: Session, q: str, limit: int = 10) -> list[dict]:
     rows = db.execute(
         like_sql, {"contains": f"%{q}%", "prefix": f"{q}%", "limit": limit}
     ).mappings().all()
+    if not rows and swap and (other := _other_alphabet(q)):
+        return _remember(cache_key, search_products(db, other, limit, swap=False))
     return _remember(cache_key, [dict(r) for r in rows])
 
 

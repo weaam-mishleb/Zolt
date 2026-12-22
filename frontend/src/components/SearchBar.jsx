@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, ScanBarcode, Search } from 'lucide-react'
 import { searchProducts } from '../api'
 import ProductImage from './ProductImage.jsx'
+import { useOpenFamily } from '../hooks/useOpenFamily'
 import { useDebounce } from '../hooks/useDebounce'
 import { announce } from '../lib/announce'
 
@@ -13,6 +14,9 @@ function sizeLabel(p) {
   return [qty, p.unit_qty || ''].filter(Boolean).join(' ').trim() || null
 }
 
+// The flavors window opens over the list, which should still be there after it.
+const inWindow = (el) => el?.closest?.('[role="dialog"]')
+
 const NONE = 'לא נמצא מוצר בשם הזה'
 
 export default function SearchBar({ onAdd, onScanClick }) {
@@ -21,6 +25,7 @@ export default function SearchBar({ onAdd, onScanClick }) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const openFamily = useOpenFamily()
   const debounced = useDebounce(query, 300)
   const boxRef = useRef(null)
   const inputRef = useRef(null)
@@ -58,7 +63,8 @@ export default function SearchBar({ onAdd, onScanClick }) {
   }, [debounced])
 
   useEffect(() => {
-    const onDocClick = (e) => boxRef.current && !boxRef.current.contains(e.target) && setOpen(false)
+    const onDocClick = (e) =>
+      boxRef.current && !boxRef.current.contains(e.target) && !inWindow(e.target) && setOpen(false)
     document.addEventListener('mousedown', onDocClick)
     return () => document.removeEventListener('mousedown', onDocClick)
   }, [])
@@ -77,7 +83,10 @@ export default function SearchBar({ onAdd, onScanClick }) {
     <div
       ref={boxRef}
       className="relative"
-      onBlur={(e) => e.relatedTarget && !boxRef.current.contains(e.relatedTarget) && setOpen(false)}
+      onBlur={(e) => {
+        const to = e.relatedTarget
+        if (to && !boxRef.current.contains(to) && !inWindow(to)) setOpen(false)
+      }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
         inputRef.current.focus()
@@ -135,11 +144,12 @@ export default function SearchBar({ onAdd, onScanClick }) {
           {error && <li className="px-3 py-3 text-center text-sm text-alert">{error}</li>}
           {!error && results.length === 0 && <li className="px-3 py-3 text-center text-sm text-ink-soft">{NONE}</li>}
           {results?.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className="flex items-center gap-2 rounded-[10px] pl-2.5 transition-colors hover:bg-wash">
               <button
                 type="button"
-                onClick={(e) => handleAdd(p, e.detail === 0)}
-                className="group flex w-full items-center justify-between gap-3 rounded-[10px] px-2.5 py-2 text-right transition-colors hover:bg-wash focus-visible:bg-wash"
+                onClick={() => openFamily(p)}
+                aria-haspopup="dialog"
+                className="group flex min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2.5 py-2 text-right"
               >
                 {/* Same tile the basket and the comparison use, so a product keeps
                     one identity from search to result. It is placeholder-first by
@@ -156,18 +166,24 @@ export default function SearchBar({ onAdd, onScanClick }) {
                   className="ring-1 ring-line"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words font-medium text-ink">{p.name}</span>
+                  <span className="block break-words font-medium text-ink group-hover:underline">{p.name}</span>
                   <span className="flex flex-wrap gap-x-2.5 text-xs text-mute">
                     {p.manufacturer && <span>{p.manufacturer}</span>}
                     {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
                     {p.is_weighted ? <span>נמכר במשקל</span> : null}
                     {p.availability > 0 && <span className="num">ב-{p.availability} סניפים</span>}
+                    <span className="font-medium text-ink underline underline-offset-2">טעמים ודומים</span>
                   </span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1 rounded-[8px] border border-ink px-2 py-1 text-xs font-semibold text-ink transition-colors group-hover:bg-ink group-hover:text-white">
-                  <Plus size={13} aria-hidden="true" />
-                  הוספה
-                </span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleAdd(p, e.detail === 0)}
+                aria-label={`הוספה לסל: ${p.name}`}
+                className="flex shrink-0 items-center gap-1 rounded-[8px] border border-ink px-3 py-2 text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+              >
+                <Plus size={13} aria-hidden="true" />
+                הוספה
               </button>
             </li>
           ))}

@@ -231,6 +231,7 @@ SPA config, a `python -m scripts.init_db` schema helper, and a step-by-step chec
 | Method & path | Description |
 |---------------|-------------|
 | `GET /products/search?q=&limit=` | Product search / autocomplete (FULLTEXT + LIKE fallback) |
+| `GET /products/{id}/family?city=` | The product's other flavors and sizes, and similar products |
 | `GET /stores?city=&chain=` | List branches, filterable by city / chain |
 | `GET /stores/cities` | Distinct cities (for the combobox) |
 | `GET /stores/chains` | Every chain with live branches, with branch and city counts |

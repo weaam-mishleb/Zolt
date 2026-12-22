@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BookmarkPlus, Minus, Plus, ShoppingBasket, X } from 'lucide-react'
 import CityCombobox from './CityCombobox.jsx'
 import ProductImage from './ProductImage.jsx'
+import { useOpenFamily } from '../hooks/useOpenFamily'
 import { useFocusRescue } from '../hooks/useFocusRescue'
 
 /**
@@ -33,6 +34,7 @@ export default function BasketSidebar({
   const count = items.reduce((sum, it) => sum + it.quantity, 0)
   const cityInputId = `city-input-${variant}`
   const sheet = variant === 'sheet'
+  const openFamily = useOpenFamily()
   const titleRef = useRef(null)
   useFocusRescue(titleRef, items.length)
 
@@ -69,16 +71,24 @@ export default function BasketSidebar({
         <ul className={`mt-4 divide-y divide-line border-y border-line px-0.5 ${sheet ? '' : 'max-h-[46vh] overflow-y-auto'}`}>
           {items.map(({ product, quantity }) => (
             <li key={product.id} className="flex flex-wrap items-center gap-2.5 py-2">
-              <ProductImage
-                barcode={product.barcode}
-                name={product.name}
-                manufacturer={product.manufacturer}
-                unitOfMeasure={product.unit_of_measure}
-                isWeighted={product.is_weighted}
-                size="sm"
-                className="ring-1 ring-line"
-              />
-              <span className="min-w-[5.5rem] flex-1 break-words text-sm leading-snug text-ink">{product.name}</span>
+              <button
+                type="button"
+                onClick={() => openFamily(product)}
+                aria-haspopup="dialog"
+                aria-label={`${product.name}, טעמים ומוצרים דומים`}
+                className="group flex min-w-[9rem] flex-1 items-center gap-2.5 rounded-[8px] text-right"
+              >
+                <ProductImage
+                  barcode={product.barcode}
+                  name={product.name}
+                  manufacturer={product.manufacturer}
+                  unitOfMeasure={product.unit_of_measure}
+                  isWeighted={product.is_weighted}
+                  size="sm"
+                  className="ring-1 ring-line"
+                />
+                <span className="min-w-0 flex-1 break-words text-sm leading-snug text-ink group-hover:underline">{product.name}</span>
+              </button>
               <div className="ms-auto flex shrink-0 items-center rounded-full border border-line bg-white">
                 <button
                   type="button"

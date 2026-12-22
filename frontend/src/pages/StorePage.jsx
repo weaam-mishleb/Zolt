@@ -11,6 +11,7 @@ import { chainName } from '../utils/chainName.js'
 import { storeLabel } from '../utils/storeLabel.js'
 import { announce } from '../lib/announce'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useOpenFamily } from '../hooks/useOpenFamily'
 import { useFocusRescue } from '../hooks/useFocusRescue'
 
 /**
@@ -197,6 +198,7 @@ function sizeLabel(p) {
 
 /** Search limited to what this branch sells, each result with its shelf price. */
 function StoreSearch({ storeId, basketQty, onAdd }) {
+  const openFamily = useOpenFamily()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -258,6 +260,12 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
             const inBasket = basketQty[p.id]
             return (
               <li key={p.id} className="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0 sm:px-4">
+                <button
+                  type="button"
+                  onClick={() => openFamily(p)}
+                  aria-haspopup="dialog"
+                  className="group flex min-w-[10rem] flex-1 items-center gap-3 rounded-[8px] text-right"
+                >
                 <ProductImage
                   barcode={p.barcode}
                   name={p.name}
@@ -267,14 +275,16 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
                   size="sm"
                   className="ring-1 ring-line"
                 />
-                <span className="min-w-[6.5rem] flex-1">
-                  <span className="block break-words font-medium leading-snug">{p.name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words font-medium leading-snug group-hover:underline">{p.name}</span>
                   <span className="flex flex-wrap gap-x-2.5 text-xs text-mute">
                     {p.manufacturer && <span>{p.manufacturer}</span>}
                     {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
                     {p.is_weighted ? <span>לק״ג</span> : null}
+                    <span className="font-medium text-ink underline underline-offset-2">טעמים ודומים</span>
                   </span>
                 </span>
+                </button>
                 <Price value={p.price} className="font-price ms-auto shrink-0 text-[1.35rem] font-bold" agorotClassName="text-[0.5em] ms-[0.05em]" />
                 <button
                   type="button"

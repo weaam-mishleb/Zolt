@@ -10,6 +10,7 @@ import ToastStack, { useToasts } from './components/Toast.jsx'
 import AuthModal from './components/AuthModal.jsx'
 import { useAsk } from './components/AskDialog.jsx'
 import Substitutes from './components/Substitutes.jsx'
+import ProductFamily from './components/ProductFamily.jsx'
 import CompareLoading from './components/CompareLoading.jsx'
 import ChainStrip from './components/ChainStrip.jsx'
 import ChainsPage from './pages/ChainsPage.jsx'
@@ -29,6 +30,7 @@ import { scrollBehavior } from './lib/a11y'
 import { announce } from './lib/announce'
 import { usePageTitle } from './hooks/usePageTitle'
 import { useFocusRescue } from './hooks/useFocusRescue'
+import { FamilyContext } from './hooks/useOpenFamily'
 import { storeLabel } from './utils/storeLabel.js'
 import { ils } from './components/Price.jsx'
 
@@ -119,6 +121,10 @@ export default function App() {
   // `?.` throughout: a comparison may arrive with no stores at all.
   const winnerStore =
     comparison?.stores?.find((s) => s.store_id === comparison.winner_store_id) ?? null
+
+  // The product whose flavors are open, from any shelf, search row or basket.
+  const [familyOf, setFamilyOf] = useState(null)
+  const closeFamily = useCallback(() => setFamilyOf(null), [])
 
   const { ask, dialog: askDialog } = useAsk()
 
@@ -408,6 +414,7 @@ export default function App() {
   const compareItems = basket.map((it) => ({ product_id: it.product.id, quantity: it.quantity }))
 
   return (
+    <FamilyContext.Provider value={setFamilyOf}>
     <div className="flex min-h-full flex-col">
       <a
         href="#main"
@@ -640,6 +647,16 @@ export default function App() {
         </Suspense>
       )}
 
+      {familyOf && (
+        <ProductFamily
+          product={familyOf}
+          city={city}
+          onAdd={addProduct}
+          basketQty={basketQty}
+          onClose={closeFamily}
+        />
+      )}
+
       <AuthModal
         open={authOpen}
         onClose={() => setAuthOpen(false)}
@@ -657,5 +674,6 @@ export default function App() {
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
+    </FamilyContext.Provider>
   )
 }
