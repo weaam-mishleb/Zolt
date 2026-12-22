@@ -10,6 +10,7 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '×
   const [highlight, setHighlight] = useState(0)
   const boxRef = useRef(null)
   const listRef = useRef(null)
+  const inputRef = useRef(null)
   const listId = useId()
 
   useEffect(() => setQuery(value || ''), [value])
@@ -27,6 +28,13 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '×
     onChange(c)
     setQuery(c)
     setOpen(false)
+  }
+
+  const pick = (c) => {
+    // On a phone the keyboard would stay up, covering the compare button.
+    // Before select(): leaving the field commits a city typed out in full.
+    if (window.matchMedia('(pointer: coarse)').matches) inputRef.current.blur()
+    select(c)
   }
 
   // A city typed out in full counts as chosen, without a trip to the list.
@@ -72,6 +80,7 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '×
         className="pointer-events-none absolute inset-y-0 right-3 my-auto text-mute"
       />
       <input
+        ref={inputRef}
         name="city-search"
         autoCorrect="off"
         spellCheck={false}
@@ -133,7 +142,7 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '×
               role="option"
               aria-selected={i === highlight}
               onMouseEnter={() => setHighlight(i)}
-              onClick={() => select(c)}
+              onClick={() => pick(c)}
               className={`cursor-pointer rounded-[8px] px-3 py-2 text-right text-sm transition-colors ${
                 i === highlight ? 'bg-ink text-white' : 'text-ink'
               }`}
