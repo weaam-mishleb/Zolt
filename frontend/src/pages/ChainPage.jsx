@@ -4,6 +4,7 @@ import { getChainBranches, getChains } from '../api'
 import ChainLogo from '../components/ChainLogo.jsx'
 import { chainName } from '../utils/chainName.js'
 import { storeLabel } from '../utils/storeLabel.js'
+import { matchCities } from '../utils/matchCities.js'
 import { announce } from '../lib/announce'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useFocusRescue } from '../hooks/useFocusRescue'
@@ -68,9 +69,8 @@ export default function ChainPage({ chainId, navigate }) {
 
   // Alphabetical; the web shop and branches with no known city come last.
   const rank = (c) => (c === ONLINE ? 1 : c === UNKNOWN ? 2 : 0)
-  const cities = [...byCity.keys()]
-    .filter((c) => !filter.trim() || c.includes(filter.trim()))
-    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'he'))
+  const sorted = [...byCity.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'he'))
+  const cities = matchCities(sorted, filter)
   const name = chainName(chainId, chain?.chain_name ?? branches?.[0]?.chain_name)
   usePageTitle(name ? `סניפי ${name}` : error ? 'הרשת לא נמצאה' : null)
   const stepRef = useRef(null)

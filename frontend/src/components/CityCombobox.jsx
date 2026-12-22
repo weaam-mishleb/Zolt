@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { MapPin, X } from 'lucide-react'
+import { matchCities } from '../utils/matchCities.js'
 
 /**
  * Searchable city selector: type to filter, click or use ↑/↓/Enter to pick.
@@ -22,7 +23,7 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '�
   }, [])
 
   const term = query.trim()
-  const filtered = (term ? cities.filter((c) => c.includes(term)) : cities).slice(0, 60)
+  const filtered = matchCities(cities, term).slice(0, 60)
 
   const select = (c) => {
     onChange(c)
