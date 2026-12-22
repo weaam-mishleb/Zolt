@@ -70,6 +70,26 @@ export default function App() {
   // Best-effort: any failure simply hides the block.
   const [summary, setSummary] = useState(null)
 
+  // Bumped by every comparison and by the logo, so an answer that arrives after
+  // the shopper has moved on is dropped instead of reopening the results.
+  const compareRun = useRef(0)
+  const [homeKey, setHomeKey] = useState(0)
+
+  // The logo means "start over". When already on "/", navigating there changes
+  // nothing, so the results, city and search text have to be cleared by hand.
+  // The basket stays: it survives a page reload too, and has its own clear button.
+  function goHome() {
+    compareRun.current += 1
+    setComparing(false)
+    setComparison(null)
+    setCompareError('')
+    setSummary(null)
+    setCity('')
+    setSheetOpen(false)
+    setHomeKey((k) => k + 1)
+    navigate('/')
+  }
+
   // The winning branch, or null when no branch carries the whole basket.
   // `?.` throughout: a comparison may arrive with no stores at all.
   const winnerStore =
@@ -267,6 +287,8 @@ export default function App() {
 
   async function handleCompare() {
     if (!basket.length || !city) return
+    const run = ++compareRun.current
+    const current = () => run === compareRun.current
     setSheetOpen(false)
     // On a phone the results are below the shelves the shopper was browsing;
     // take them there rather than leave a spinner off-screen.
@@ -279,12 +301,15 @@ export default function App() {
     setSummary(null)
     try {
       const items = basket.map((it) => ({ product_id: it.product.id, quantity: it.quantity }))
-      basketSummary(items).then(setSummary).catch(() => setSummary(null))
-      setComparison(await compareBasket(city, items))
+      basketSummary(items)
+        .then((s) => current() && setSummary(s))
+        .catch(() => current() && setSummary(null))
+      const result = await compareBasket(city, items)
+      if (current()) setComparison(result)
     } catch {
-      setCompareError('ההשוואה נכשלה — ודאו שהשרת פעיל ונסו שוב.')
+      if (current()) setCompareError('ההשוואה נכשלה — ודאו שהשרת פעיל ונסו שוב.')
     } finally {
-      setComparing(false)
+      if (current()) setComparing(false)
     }
   }
 
@@ -296,6 +321,7 @@ export default function App() {
     <div className="flex min-h-full flex-col">
       <Header
         navigate={navigate}
+        onHome={goHome}
         route={route.name}
         auth={auth}
         onSignInClick={() => setAuthOpen(true)}
@@ -338,13 +364,14 @@ export default function App() {
             מוסיפים מוצרים, בוחרים עיר, ורואים באיזה סניף הסל הכי זול ובכמה.
           </p>
 
-          <SearchBar onAdd={addProduct} onScanClick={openScanner} />
+          <SearchBar key={homeKey} onAdd={addProduct} onScanClick={openScanner} />
           {!comparison && !comparing && <ChainStrip navigate={navigate} />}
         </section>
 
         {isLg && (
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <BasketSidebar
+            key={homeKey}
             items={basket}
             cities={cities}
             city={city}

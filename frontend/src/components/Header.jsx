@@ -1,7 +1,7 @@
 import { Store } from 'lucide-react'
 import ProfileMenu from './ProfileMenu.jsx'
 
-export default function Header({ navigate, route, auth, onSignInClick, onLoadCart, cartsReloadKey }) {
+export default function Header({ navigate, onHome, route, auth, onSignInClick, onLoadCart, cartsReloadKey }) {
   const go = (to) => (e) => {
     if (!navigate) return
     e.preventDefault()
@@ -10,7 +10,15 @@ export default function Header({ navigate, route, auth, onSignInClick, onLoadCar
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-page/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2">
-        <a href="/" onClick={go('/')} className="flex items-baseline gap-3" aria-label="Zolt, לדף הבית">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault()
+            onHome()
+          }}
+          className="flex items-baseline gap-3"
+          aria-label="Zolt, לדף הבית"
+        >
           <span className="font-display text-[2.5rem] font-bold leading-none tracking-tight text-ink">Zolt</span>
           <span className="hidden text-[13px] text-mute sm:inline">כל רשתות השיווק, סניף מול סניף</span>
         </a>
