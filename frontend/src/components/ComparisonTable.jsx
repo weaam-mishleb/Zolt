@@ -4,6 +4,7 @@ import { storeLabel } from '../utils/storeLabel.js'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import ProductImage from './ProductImage.jsx'
 import PromotionBadge, { promoLabel } from './promotions/PromotionBadge.jsx'
+import PromotionList from './promotions/PromotionList.jsx'
 import { useMediaQuery } from '../hooks/useMediaQuery.js'
 import Price, { ils } from './Price.jsx'
 import PriceTag from './PriceTag.jsx'
@@ -332,6 +333,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                       {it?.alternative_promotion && (
                         <AlternativeNote promo={it.alternative_promotion} />
                       )}
+                      <PromotionList item={it} />
                     </div>
                   </td>
                 )
@@ -364,10 +366,11 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
   return (
     <div className="space-y-3">
       {/* Branch switcher: a row of chips, so nothing is pinned over it and no
-          cell can be clipped mid-value. */}
+          cell can be clipped mid-value. `relative` keeps the chips' sr-only text
+          inside the scroller; without it the page itself grew to 954px. */}
       <div
         aria-label="בחירת סניף"
-        className="snap-stores scrollbar-hide -mx-1 flex gap-2 overflow-x-auto px-1 py-1"
+        className="snap-stores scrollbar-hide relative -mx-1 flex gap-2 overflow-x-auto px-1 py-1"
       >
         {stores.map((s) => {
           const active = s.store_id === selected.store_id
@@ -463,6 +466,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
                   <AlternativeNote promo={it.alternative_promotion} />
                 </div>
               )}
+              <PromotionList item={it} align="end" />
             </li>
           )
         })}

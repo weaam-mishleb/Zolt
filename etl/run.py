@@ -35,13 +35,18 @@ from .normalize import PRODUCT_FIELDS, normalize_price, normalize_store
 _EMPTY = ("", "''", '""')
 
 
-def _read_csv_chunks(path: Path, chunksize: int, on_progress=None):
+def _read_csv_chunks(path: Path, chunksize: int, on_progress=None, *, fill_all: bool = False):
     """Yield lists of row-dicts using the stdlib csv module (bounded, low memory).
 
     All columns stay as strings (barcodes / zero-padded codes preserved).
     Malformed lines are skipped, and the grouped identity columns are
     forward-filled across rows AND chunk boundaries (a store block may straddle
     a chunk), so the chunk size never affects correctness.
+
+    `fill_all` carries EVERY column down, not just the identity ones. The dataset
+    is delta-encoded: a cell equal to the one above it is written as blank, and a
+    value that is genuinely absent is written as the literal ''. So a blank
+    price means "same price as the previous row", never "no price".
 
     `on_progress(bytes_pos)` is called after each yielded chunk with the raw
     byte offset consumed so far (read-ahead makes it slightly ahead of the
@@ -73,6 +78,12 @@ def _read_csv_chunks(path: Path, chunksize: int, on_progress=None):
                     row[i] = carry.get(i, "")
                 else:
                     carry[i] = row[i]
+            if fill_all:
+                for i, value in enumerate(row):
+                    if value == "":
+                        row[i] = carry.get(i, "")
+                    else:
+                        carry[i] = value
             batch.append({header[i]: row[i] for i in range(ncol)})
             if len(batch) >= chunksize:
                 yield batch

@@ -30,6 +30,18 @@ canonical_products is UNIQUE(name_norm, size_signature) and the insert is an
 upsert, so the second chain to meet a blocking key joins the row the first one
 created instead of making its own. Resolution is per chain; identity is shared.
 
+A PRODUCT KEEPS ITS CANONICAL ID
+--------------------------------
+`products.name` is shared and holds whichever chain wrote last. Re-deriving the
+id from it on every scoped run gave a barcode a NEW id each time the next chain
+worded the name differently, and everything already stored against the old id —
+above all `promotion_items` of the chains loaded earlier that night — pointed at
+a canonical product nobody belonged to. Measured in one branch: 2,027 promoted
+products, 76 of them still reachable from its own shelf.
+
+So a scoped run only assigns ids to products that lack a usable one. An unscoped
+run still re-derives everything; reload promotions after it.
+
 Run:
     python -m etl.canonical                    # resolve everything
     python -m etl.canonical --chains shufersal # only that chain's products
@@ -88,6 +100,16 @@ _SELECT_PRODUCTS_BY_IDS = text(
     FROM products
     WHERE id IN :ids
     ORDER BY id
+    """
+).bindparams(bindparam("ids", expanding=True))
+
+_SELECT_EXISTING_MAP = text(
+    """
+    SELECT m.product_id, p.barcode, c.name_norm
+    FROM product_map m
+    JOIN products p ON p.id = m.product_id
+    JOIN canonical_products c ON c.id = m.canonical_id
+    WHERE m.product_id IN :ids
     """
 ).bindparams(bindparam("ids", expanding=True))
 
@@ -186,6 +208,17 @@ def _chain_product_ids(writer, chain_ids, store_slice: int = 25) -> list[int]:
     return sorted(found)
 
 
+def _keeps_its_id(barcode: str | None, name_norm: str | None) -> bool:
+    """Whether an existing assignment should survive another chain's wording.
+
+    Not for a chain's internal code ('<chain>_<code>'): only that chain names it,
+    and it reuses codes for different goods, so a new name there is a new product.
+    Not for a placeholder either: a product first seen without a name was filed
+    under its own barcode and still needs a real identity.
+    """
+    return "_" not in (barcode or "_") and not (name_norm or "").replace(" ", "").isdigit()
+
+
 def resolve(
     engine,
     chunk: int = 5_000,
@@ -199,7 +232,7 @@ def resolve(
     """
     t0 = time.time()
     seen: dict[tuple[str, str], int] = {}   # blocking key → canonical_id
-    stats = {"products": 0, "canonical": 0, "review": 0, "skipped": 0}
+    stats = {"products": 0, "canonical": 0, "review": 0, "skipped": 0, "kept": 0}
     after, processed = 0, 0
     # Every write here collides with five sibling runners, so it gets the same
     # lock ordering and jittered deadlock retry as the price loader.
@@ -234,6 +267,20 @@ def resolve(
             break
         after = rows[-1]["id"]
         processed += len(rows)
+        fetched = len(rows)
+
+        if scoped_ids is not None:
+            def _read_map(ids=[r["id"] for r in rows]):
+                with writer.engine.connect() as conn:
+                    return conn.execute(_SELECT_EXISTING_MAP, {"ids": ids}).all()
+
+            keep = {
+                pid
+                for pid, barcode, name_norm in writer.run_with_retry(_read_map, "existing map")
+                if _keeps_its_id(barcode, name_norm)
+            }
+            stats["kept"] += len(keep)
+            rows = [r for r in rows if r["id"] not in keep]
 
         # ── 1. distinct canonical candidates in this chunk ──────────────────
         canon_batch: dict[tuple[str, str], dict] = {}
@@ -309,9 +356,9 @@ def resolve(
         stats["products"] += len(map_batch)
 
         print(f"  · resolved {stats['products']:,} products → "
-              f"{stats['canonical']:,} canonical", flush=True)
+              f"{stats['canonical']:,} canonical ({stats['kept']:,} kept)", flush=True)
 
-        if len(rows) < take:
+        if scoped_ids is None and fetched < take:
             break
 
     # Refresh the denormalized QA counter.
@@ -383,7 +430,8 @@ def main() -> None:
     print(f"  flagged for review: {stats['review']:,}")
     print(f"  skipped (no name) : {stats['skipped']:,}")
     print(f"  elapsed           : {stats['elapsed_s']}s")
-    if stats["products"] == 0:
+    print(f"  kept their id     : {stats['kept']:,}")
+    if stats["products"] == 0 and stats["kept"] == 0:
         print("  ! nothing mapped — is the products table empty?", file=sys.stderr)
 
 

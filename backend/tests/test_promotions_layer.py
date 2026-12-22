@@ -536,3 +536,47 @@ def test_the_threshold_admits_real_bundles_and_rejects_the_rest(min_qty, kept):
     from backend.app.services.promotions import MAX_PLAUSIBLE_MIN_QTY
 
     assert (min_qty <= MAX_PLAUSIBLE_MIN_QTY) is kept
+
+
+# ── every promotion on the line ─────────────────────────────────────────────
+def _listed(*entries, unit_price=10.0, applied=None):
+    from backend.app.services.promotions import _attach_all
+
+    s = {"store_id": 1, "chain_id": "7290027600007", "items": [
+        {"product_id": 5, "found": True, "unit_price": unit_price, "applied_promotion": applied}]}
+    _attach_all(s, list(entries), {5: 7})
+    return s["items"][0]["promotions"]
+
+
+def test_all_offers_are_listed_with_who_can_use_them():
+    got = _listed((_p(1, "FIXED_PRICE", 1, "8"), None), (_p(2, "BUNDLE_PRICE", 3, "20"), None),
+                  (_p(3, "FIXED_PRICE", 1, "6"), "club"), (_p(4, "FIXED_PRICE", 1, "5"), "coupon"),
+                  applied={"id": 2})
+    assert [p["id"] for p in got] == [2, 1, 3, 4]          # applied, open, then restricted
+    assert [p["restriction"] for p in got] == [None, None, "club", "coupon"]
+    assert got[0]["applied"] is True
+
+
+def test_the_list_never_calls_a_dearer_price_an_offer():
+    assert _listed((_p(1, "FIXED_PRICE", 1, "12"), None), (_p(2, "BUNDLE_PRICE", 2, "25"), None)) == []
+
+
+def test_the_same_offer_published_twice_is_listed_once():
+    assert len(_listed((_p(1, "FIXED_PRICE", 1, "8"), None), (_p(2, "FIXED_PRICE", 1, "8"), None))) == 1
+
+
+def test_an_unmodelled_offer_is_listed_by_its_text_and_marked_conditional():
+    [got] = _listed((_p(1, "UNKNOWN", 1, "5"), None))
+    assert got["reward_kind"] == "UNKNOWN" and got["restriction"] == "conditional"
+
+
+@pytest.mark.parametrize(
+    "club, text_, expected",
+    [(None, "2 ב-10", None), ("0", "x", None), ("0 - כלל הלקוחות", "x", None),
+     ("3 - מועדון", "x", "club"), ("קופון | 3", "x", "coupon"), (None, "קופון חלב", "coupon"),
+     (None, "מותנה בקניה", "conditional")],
+)
+def test_restriction_labels(club, text_, expected):
+    from backend.app.services.promotions import _restriction
+
+    assert _restriction(club, text_) == expected

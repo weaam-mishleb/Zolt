@@ -13,6 +13,7 @@ import pytest
 from backend.app.services.promo_engine import (
     BasketLine,
     Promotion,
+    per_unit_price,
     price_basket,
 )
 
@@ -507,3 +508,61 @@ def test_the_floor_scales_with_the_branch_price():
     p = promo(kind="FIXED_PRICE", min_qty=1, discounted_price=3)
     assert price_basket([line(1, 1, "20.00")], [p], NOW)["final_total"] == pytest.approx(20.0)
     assert price_basket([line(1, 1, "7.00")], [p], NOW)["final_total"] == pytest.approx(3.0)
+
+
+# ── second unit at a percentage ─────────────────────────────────────────────
+def test_second_at_half_price_discounts_the_cheaper_unit_of_each_pair():
+    p = promo(kind="NTH_PCT", ids=(1, 2), min_qty=2, discount_rate=0.5)
+    r = price_basket([line(1, 1, 20), line(2, 1, 10)], [p], NOW)
+    assert r["total_savings"] == 5.0                    # half of the ₪10 unit
+    assert price_basket([line(1, 1, 20)], [p], NOW)["total_savings"] == 0.0
+
+
+def test_percent_off_waits_for_its_minimum_quantity():
+    p = promo(kind="PCT_OFF", min_qty=2, discount_rate=0.2)
+    assert price_basket([line(1, 1, 10)], [p], NOW)["total_savings"] == 0.0
+    assert price_basket([line(1, 2, 10)], [p], NOW)["total_savings"] == 4.0
+
+
+def test_a_tie_in_reward_is_not_priced_as_a_bundle():
+    p = promo(kind="BUNDLE_PRICE", min_qty=10, discounted_price=10.01)
+    assert price_basket([line(1, 10, 39)], [p], NOW)["total_savings"] == 0.0
+
+
+@pytest.mark.parametrize(
+    "qty, price, shelf, per_kilo",
+    [
+        ("0.01", "9.90", "12", "9.90"),     # already per kilo
+        ("0.01", "0.10", "9.90", "10.00"),  # price of 10 grams, not ₪0.10 a kilo
+        ("0.1", "2.19", "27", "21.90"),
+        ("1.85", "64.75", "40", "35.00"),   # '2 ק"ג ב-70'
+        ("1.8", "23.33", "29.90", "23.33"), # a per-kilo price with a minimum weight
+        ("1", "5", "9", "5"),
+    ],
+)
+def test_weighed_prices_are_restated_per_kilo(qty, price, shelf, per_kilo):
+    p = promo(min_qty=D(qty), discounted_price=D(price))
+    assert per_unit_price(p, D(shelf)).discounted_price == D(per_kilo)
+
+
+def test_a_per_kilo_price_is_not_charged_for_the_whole_weight():
+    """'3 ק"ג ב-70' ships as 2.8 kg at ₪23.33, which is the price of ONE kilo."""
+    p = promo(kind="BUNDLE_PRICE", min_qty=D("2.8"), discounted_price=D("23.33"))
+    assert per_unit_price(p, D("29.90")).discounted_price == D("65.32")
+    whole = promo(kind="BUNDLE_PRICE", min_qty=2, discounted_price=D("10.90"))
+    assert per_unit_price(whole, D("14.90")) is whole
+
+
+@pytest.mark.parametrize("other", [
+    dict(kind="FIXED_PRICE", discounted_price=10),
+    dict(kind="BUNDLE_PRICE", min_qty=2, discounted_price=19),
+    dict(kind="PCT_OFF", discount_rate=0.1),
+    dict(kind="NTH_FREE", min_qty=2),
+])
+def test_two_prices_for_one_unit_never_add_up(other):
+    """Seen live: ₪8.90 and ₪10 offers on a ₪16.10 item were summed into ₪2.80."""
+    a = promo(pid=1, discounted_price=8.9, allow_stacking=True)
+    b = promo(pid=2, allow_stacking=True, **other)
+    r = price_basket([line(1, 2, 16.1)], [a, b], NOW)
+    assert len(r["applied_promotions"]) == 1
+    assert r["final_total"] == min(17.8, 16.1 if other["kind"] == "NTH_FREE" else 17.8)

@@ -23,6 +23,7 @@ from etl.canonical import (
     _SELECT_CHAIN_PRODUCT_IDS,
     _SELECT_CHAIN_STORES,
     _SELECT_PRODUCTS_BY_IDS,
+    _keeps_its_id,
     resolve,
 )
 from etl.config import chain_id_for
@@ -150,3 +151,51 @@ def test_an_unmappable_slug_returns_none_so_the_caller_can_fail_loudly(tmp_path)
     everything would put the job straight back into the contention that scoping
     exists to remove."""
     assert chain_id_for("nope", tmp_path) is None
+
+
+# ── ids survive another chain's wording ─────────────────────────────────────
+@pytest.mark.parametrize(
+    "barcode, name_norm, kept",
+    [
+        ("7290118427445", "קרמוגית קרמל", True),
+        ("7290118427445", "7290118427445", False),       # filed under its barcode
+        ("7290058108879_12", "עגבניות", False),          # one chain's internal code
+    ],
+)
+def test_which_products_keep_their_canonical_id(barcode, name_norm, kept):
+    assert _keeps_its_id(barcode, name_norm) is kept
+
+
+class _RenamedProduct(_FakeConn):
+    """One priced product, already mapped, whose name another chain has reworded."""
+
+    def execute(self, stmt, params=None):
+        super().execute(stmt, params)
+        sql = str(stmt)
+        self.rows = []
+        if "FROM stores" in sql:
+            self.rows = [(1,)]
+        elif "FROM prices" in sql:
+            self.rows = [(10,)]
+        elif "FROM product_map m" in sql and "JOIN products" in sql:
+            self.rows = [(10, "7290118427445", "קרמוגית קרמל")]
+        elif "FROM products" in sql:
+            self.rows = [{"id": 10, "name": "אסם קרמוגית 200 גרם", "name_norm": "x",
+                          "manufacturer": None, "quantity": None, "unit_qty": None,
+                          "is_weighted": 0}]
+        return self
+
+    def all(self):
+        return self.rows
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+def test_a_scoped_run_does_not_remap_a_renamed_product():
+    """Remapping it orphaned every promotion already linked to the old id."""
+    eng = _FakeEngine()
+    eng.connect = eng.begin = lambda: _RenamedProduct(eng.calls)
+    stats = resolve(eng, chunk=10, chain_ids=["111"])
+    assert stats["kept"] == 1
+    assert not any("INSERT INTO product_map" in sql for sql, _ in eng.calls)

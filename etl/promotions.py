@@ -114,6 +114,47 @@ def _validity(header: dict) -> tuple:
     )
 
 
+# A branch whose feed lists less than this share of its active promotions is
+# treated as a truncated publication, and nothing is retired there.
+MIN_FEED_COVERAGE = 0.25
+
+_SELECT_ACTIVE_IDS = text(
+    "SELECT id, promo_id_src FROM promotions "
+    "WHERE chain_id = :chain AND store_id = :store "
+    "AND (ends_at IS NULL OR ends_at >= NOW())"
+)
+_RETIRE = text(
+    "UPDATE promotions SET ends_at = NOW() - INTERVAL 1 DAY WHERE id IN :ids"
+).bindparams(bindparam("ids", expanding=True))
+
+
+def _retire_missing(engine, writer, seen: dict, slice_size: int = 500) -> int:
+    """End promotions the chain's full catalogue no longer lists.
+
+    The loader only ever upserts, so a deal pulled early stayed "active" until
+    its printed end date — 2050 for some chains. Only valid after a FULL file: a
+    snapshot lists changes, not the whole catalogue. Nothing is deleted, and a
+    promotion that returns gets its real dates back from the next upsert.
+    """
+    retired = 0
+    for (chain, store), srcs in sorted(seen.items()):
+        def read(c=chain, s=store):
+            with engine.connect() as conn:
+                return conn.execute(_SELECT_ACTIVE_IDS, {"chain": c, "store": s}).all()
+
+        active = writer.run_with_retry(read, "active promotions")
+        gone = sorted(pid for pid, src in active if src not in srcs)
+        if not gone or len(srcs) < len(active) * MIN_FEED_COVERAGE:
+            continue
+        for i in range(0, len(gone), slice_size):
+            chunk = gone[i : i + slice_size]
+            writer.run_with_retry(
+                lambda c=chunk: writer._commit_batch(_RETIRE, {"ids": c}), "promotions retire"
+            )
+        retired += len(gone)
+    return retired
+
+
 class _CanonicalCache:
     """barcode → canonical_id, batched and memoized (misses cached too).
 
@@ -209,7 +250,10 @@ def load_chain(
     family, extract = None, None
     chain_promos = chain_links = 0
 
-    for batch in _read_csv_chunks(path, CHUNK_SIZE):
+    seen_ids: dict[tuple[str, int], set[str]] = {}    # what this file lists, per branch
+
+    # fill_all: blank means "same as the row above" in EVERY column of this feed.
+    for batch in _read_csv_chunks(path, CHUNK_SIZE, fill_all=True):
         if extract is None:                     # detect once, from the real header
             family = detect_family(batch[0].keys())
             extract = EXTRACTORS.get(family)
@@ -237,6 +281,7 @@ def load_chain(
                     stats["rows_bad"] += 1
                     continue
                 starts_at, ends_at = _validity(header)
+                seen_ids.setdefault((chain_id, sid), set()).add(header["promo_id_src"])
                 promos.append({
                     "chain_id": chain_id,
                     "store_id": sid,
@@ -251,7 +296,7 @@ def load_chain(
                     "min_basket_amount": header.get("min_basket_amount"),
                     # `allowmultiplediscounts` drives conflict resolution downstream
                     "allow_stacking": 1 if clean_str(raw.get("allowmultiplediscounts")) == "1" else 0,
-                    "club_id": _clamp(raw.get("clubid"), 255),
+                    "club_id": _clamp(header.get("club_id"), 255),
                     "reward_type_src": header.get("reward_type_src"),
                     "discount_type_src": header.get("discount_type_src"),
                     "starts_at": starts_at,
@@ -349,7 +394,13 @@ def load_chain(
         chain_promos += len(promos)
         chain_links += len(links)
 
-    print(f"    {slug:<12} promotions={chain_promos:<7} item links={chain_links:,}")
+    retired = 0
+    if full and not fell_back and not dry_run and seen_ids:
+        retired = _retire_missing(engine, writer, seen_ids)
+        stats["retired"] += retired
+
+    print(f"    {slug:<12} promotions={chain_promos:<7} item links={chain_links:,} "
+          f"retired={retired:,}")
 
 
 def run(
@@ -385,6 +436,7 @@ def run(
     print(f"  full→snapshot fallbacks: {stats['full_fallbacks']:,}")
     print(f"  promotions upserted: {stats['promotions']:,}")
     print(f"  item links         : {stats['links']:,}")
+    print(f"  promotions retired : {stats['retired']:,} (no longer in the full catalogue)")
     print(f"  items unresolved   : {stats['items_unresolved']:,} (barcode not in product_map)")
     print(f"  elapsed            : {time.time() - t0:.1f}s")
     return stats

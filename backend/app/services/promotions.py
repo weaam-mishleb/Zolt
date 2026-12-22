@@ -20,7 +20,14 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .promo_engine import _MIN_SINGLE_UNIT_RATIO, BasketLine, Promotion, price_basket
+from .promo_engine import (
+    _MIN_BUNDLE_UNIT_RATIO,
+    _MIN_SINGLE_UNIT_RATIO,
+    BasketLine,
+    Promotion,
+    per_unit_price,
+    price_basket,
+)
 
 log = logging.getLogger("zolt.promotions")
 
@@ -66,6 +73,31 @@ _SELECT_ACTIVE = text(
       AND p.min_qty <= :max_min_qty
     """
 ).bindparams(bindparam("stores", expanding=True), bindparam("canon", expanding=True))
+
+
+# Everything running on these products at these branches, INCLUDING offers the
+# engine must not price. Only ever shown to the shopper with its condition named
+# (see `_attach_all`); pricing keeps reading the strict query above.
+_SELECT_LISTED = text(
+    """
+    SELECT p.id, p.store_id, p.reward_kind, p.min_qty, p.max_qty,
+           p.discounted_price, p.discount_rate, p.discount_amount,
+           p.min_basket_amount, p.allow_stacking, p.description, p.club_id,
+           p.starts_at, p.ends_at, pi.canonical_id, pi.is_gift
+    FROM promotions p
+    JOIN promotion_items pi ON pi.promotion_id = p.id
+    WHERE p.store_id IN :stores
+      AND pi.canonical_id IN :canon
+      AND (p.starts_at IS NULL OR p.starts_at <= :now)
+      AND (p.ends_at   IS NULL OR p.ends_at   >= :now)
+    """
+).bindparams(bindparam("stores", expanding=True), bindparam("canon", expanding=True))
+
+_OPEN_TO_ALL = {"", "0", "0 - כלל הלקוחות"}      # same values as _SELECT_ACTIVE
+
+# Rows that are not offers to a shopper: staff benefits, compensation vouchers,
+# delivery fees, donations, deposits.
+_NOT_AN_OFFER = ("עובד", "פיצוי", "משלוח", "תרומה", "פיקדון", "הצטרפות")
 
 
 # ── conditional promotions ──────────────────────────────────────────────────
@@ -176,13 +208,15 @@ def load_active_promotions(
         },
     ).mappings().all()
 
-    # A promotion spans several items, so rows are folded back into one object.
+    # Dropped here — the single point where promotions enter the pricing path —
+    # so no downstream caller can reintroduce one by accident.
+    return _fold([r for r in rows if not is_conditional(r["description"])])
+
+
+def _fold(rows) -> dict[int, list[Promotion]]:
+    """Rows are (promotion × item); fold them back into {store_id: [Promotion]}."""
     acc: dict[tuple[int, int], dict] = {}
     for r in rows:
-        # Dropped here — the single point where promotions enter the pricing path
-        # — so no downstream caller can reintroduce one by accident.
-        if is_conditional(r["description"]):
-            continue
         key = (r["store_id"], r["id"])
         entry = acc.get(key)
         if entry is None:
@@ -225,6 +259,21 @@ def load_active_promotions(
         )
         out.setdefault(entry["store_id"], []).append(promo)
     return out
+
+
+def _restate_weighed(store: dict, promos: list[Promotion], canon_of: dict[int, int]):
+    """Every promotion with weighed-goods prices restated per kilo at THIS branch."""
+    shelf: dict[int, Decimal] = {}
+    for it in store["items"]:
+        cid = canon_of.get(it["product_id"])
+        if it.get("found") and cid is not None and it.get("unit_price") is not None:
+            shelf[cid] = max(shelf.get(cid, Decimal(0)), Decimal(str(it["unit_price"])))
+    return [
+        per_unit_price(p, max(prices))
+        if (prices := [shelf[c] for c in p.canonical_ids if c in shelf])
+        else p
+        for p in promos
+    ]
 
 
 def _reprice_store(store: dict, promos: list[Promotion], canon_of: dict[int, int],
@@ -284,6 +333,7 @@ def _ensure_promo_fields(stores: list[dict]) -> None:
             item.setdefault("applied_promotion", None)
             item.setdefault("available_promotion", None)
             item.setdefault("alternative_promotion", None)
+            item.setdefault("promotions", [])
 
 
 def _worth_advertising(
@@ -320,10 +370,12 @@ def _worth_advertising(
             promo.discounted_price is not None
             and promo.discounted_price > 0
             and promo.min_qty >= 1
-            and promo.discounted_price < unit_price * promo.min_qty
+            and _cheaper_than_shelf(promo, unit_price)
         )
     if kind == "PCT_OFF":
         return bool(promo.discount_rate and 0 < promo.discount_rate < 1)
+    if kind == "NTH_PCT":
+        return bool(promo.discount_rate and 0 < promo.discount_rate < 1 and promo.min_qty >= 2)
     if kind == "NTH_FREE":
         # Buy-one-X-get-Y may legitimately have min_qty=1. A same-item
         # NTH_FREE with min_qty=1 means every unit is free and is another feed
@@ -450,6 +502,117 @@ def _attach_available(store: dict, promos: list[Promotion], canon_of: dict[int, 
         item["available_promotion"] = _promo_payload(promo, short if short > 0 else None)
 
 
+def _restriction(club_id, description) -> str | None:
+    """'coupon' | 'club' | 'conditional' — or None when every shopper gets it."""
+    club = (club_id or "").strip()
+    if "קופון" in club or "קופון" in (description or "") or "שובר" in (description or ""):
+        return "coupon"
+    if club not in _OPEN_TO_ALL:
+        return "club"
+    return "conditional" if is_conditional(description) else None
+
+
+def _attach_all(
+    store: dict, listed: list[tuple[Promotion, str | None]], canon_of: dict[int, int]
+) -> None:
+    """`promotions` on every line: all that is running on that product here.
+
+    The single-promotion fields answer "what did I pay and why"; this answers
+    "what offers exist". So it includes what the engine will not price — club,
+    coupon and conditional offers — each labelled with its restriction. Offers
+    whose terms we could not model are listed by the shop's own wording.
+
+    A priced offer that is not below the shelf price is still left out: calling
+    it a deal would be false.
+    """
+    floor = enforces_single_unit_floor(store.get("chain_id"))
+    by_canonical: dict[int, list[tuple[Promotion, str | None]]] = {}
+    for entry in listed:
+        for cid in entry[0].canonical_ids | entry[0].gift_canonical_ids:
+            by_canonical.setdefault(cid, []).append(entry)
+
+    for item in store["items"]:
+        if not item.get("found") or item.get("unit_price") is None:
+            continue
+        cid = canon_of.get(item["product_id"])
+        shelf = Decimal(str(item["unit_price"]))
+        applied_id = (item.get("applied_promotion") or {}).get("id")
+        rows, seen = [], set()
+        for promo, restriction in by_canonical.get(cid, ()):
+            description = (promo.description or "").strip()
+            if any(word in description for word in _NOT_AN_OFFER):
+                continue
+            gift = bool(promo.gift_canonical_ids - promo.canonical_ids)
+            known = (
+                promo.reward_kind not in ("UNKNOWN", "AMOUNT_OFF")
+                and promo.min_qty <= MAX_PLAUSIBLE_MIN_QTY
+                and not gift
+                and not (promo.reward_kind == "PCT_OFF" and (promo.discount_rate or 0) >= 1)
+                and not (promo.reward_kind == "NTH_FREE" and promo.min_qty < 2)
+                and not (promo.reward_kind in ("FIXED_PRICE", "BUNDLE_PRICE")
+                         and not promo.discounted_price)
+            )
+            if known and not _cheaper_than_shelf(promo, shelf):
+                continue
+            if known and restriction is None and not _worth_advertising(
+                promo, shelf, single_unit_floor=floor
+            ):
+                restriction = "conditional"      # below the convenience-store floor
+            if not known and not description:
+                continue
+            if not known and restriction is None:
+                restriction = "conditional"      # terms we could not model
+            payload = _promo_payload(promo)
+            if not known:
+                payload["reward_kind"] = "UNKNOWN"
+            payload["restriction"] = restriction
+            payload["applied"] = promo.id == applied_id
+            key = (
+                (promo.reward_kind, promo.min_qty, promo.discounted_price
+                 if promo.reward_kind in ("FIXED_PRICE", "BUNDLE_PRICE") else promo.discount_rate,
+                 promo.min_basket_amount or 0, restriction)
+                if known else (description, restriction)
+            )
+            rows.append((not payload["applied"], restriction is not None, not known,
+                         promo.min_qty, promo.id, key, payload))
+        item["promotions"] = [
+            r[-1] for r in sorted(rows, key=lambda r: r[:5])
+            if not (r[5] in seen or seen.add(r[5]))
+        ]
+
+
+def _cheaper_than_shelf(promo: Promotion, shelf: Decimal) -> bool:
+    if promo.reward_kind == "FIXED_PRICE":
+        return promo.discounted_price < shelf
+    if promo.reward_kind == "BUNDLE_PRICE":
+        total = shelf * promo.min_qty
+        return total * _MIN_BUNDLE_UNIT_RATIO <= promo.discounted_price < total
+    return True
+
+
+def _list_promotions(db: Session, stores: list[dict], canon_of: dict[int, int], now) -> None:
+    """Fill `promotions` for the branches on screen. Its own query and its own
+    failure: losing the list must not lose the prices."""
+    try:
+        rows = db.execute(
+            _SELECT_LISTED,
+            {
+                "stores": [s["store_id"] for s in stores],
+                "canon": sorted(set(canon_of.values())),
+                "now": now,
+            },
+        ).mappings().all()
+    except SQLAlchemyError:
+        log.warning("promotion list unavailable", exc_info=True)
+        db.rollback()
+        return
+    restriction_of = {r["id"]: _restriction(r["club_id"], r["description"]) for r in rows}
+    folded = _fold(rows)
+    for store in stores:
+        promos = _restate_weighed(store, folded.get(store["store_id"], []), canon_of)
+        _attach_all(store, [(p, restriction_of[p.id]) for p in promos], canon_of)
+
+
 def _rerank(result: dict, limit: int | None) -> None:
     """Re-apply the ranking rules against post-promotion totals."""
     from .comparison import _select_branches   # local import avoids a cycle
@@ -525,6 +688,7 @@ def apply_promotions(
     for store in stores:
         promos = promos_by_store.get(store["store_id"])
         if promos:
+            promos = _restate_weighed(store, promos, canon_of)
             _reprice_store(store, promos, canon_of, now)
             # Both run after repricing, so they can see which lines actually got a
             # discount. They are complements: `available` speaks to lines with no
@@ -534,4 +698,5 @@ def apply_promotions(
 
     _rerank(result, limit)
     result["promotions_applied"] = any(s.get("total_savings", 0) > 0 for s in stores)
+    _list_promotions(db, result["stores"], canon_of, now)
     return result

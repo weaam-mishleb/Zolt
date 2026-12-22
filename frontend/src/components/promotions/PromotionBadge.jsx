@@ -11,6 +11,7 @@ const TAG = 'bg-tag text-ink shadow-[inset_0_-1px_0_var(--color-tag-deep)]'
 
 const KINDS = {
   NTH_FREE: { label: 'מבצע כמותי', className: TAG },
+  NTH_PCT: { label: 'הנחה על היחידה הבאה', className: TAG },
   BUNDLE_PRICE: { label: 'מחיר מארז', className: TAG },
   PCT_OFF: { label: 'הנחה באחוזים', className: TAG },
   AMOUNT_OFF: { label: 'הנחה בסכום', className: TAG },
@@ -24,10 +25,16 @@ export function promoLabel(promo) {
   switch (promo.reward_kind) {
     case 'NTH_FREE':
       return promo.min_qty >= 2 ? `${promo.min_qty - 1}+1` : 'מתנה'
+    case 'NTH_PCT': {
+      const pct = Math.round(Number(promo.discount_rate) * 100)
+      return promo.min_qty === 2 ? `השני ב-${pct}% הנחה` : `יחידה ${promo.min_qty} ב-${pct}% הנחה`
+    }
     case 'BUNDLE_PRICE':
       return `${promo.min_qty} ב-₪${Number(promo.discounted_price).toFixed(2)}`
     case 'PCT_OFF':
-      return `${Math.round(Number(promo.discount_rate) * 100)}% הנחה`
+      return `${Math.round(Number(promo.discount_rate) * 100)}% הנחה${
+        promo.min_qty >= 2 ? ` בקניית ${promo.min_qty}` : ''
+      }`
     case 'AMOUNT_OFF':
       return promo.min_basket_amount
         ? `₪${promo.discount_amount} הנחה מעל ₪${promo.min_basket_amount}`

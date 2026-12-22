@@ -17,6 +17,7 @@ WHAT IT MODELS
     PCT_OFF       '30% הנחה'      `discount_rate` off each unit
     AMOUNT_OFF    '₪20 מעל ₪100'  flat `discount_amount` once, basket-level
     NTH_FREE      '1+1'           1 free unit per `min_qty` bought
+    NTH_PCT       'השני ב-50%'    `discount_rate` off one unit per `min_qty`
 
 A promotion may span SEVERAL basket lines: 'מאגדת שלגוני 2 ב-40' is valid across
 flavours, so eligible units are pooled across every line the promo covers.
@@ -30,7 +31,7 @@ limitation.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -47,6 +48,11 @@ _ZERO = Decimal("0")
 # 5,645 of them Shufersal. Which chains it governs is a retail judgement, not
 # arithmetic, so it lives with the DB bridge (see _CONVENIENCE_CHAIN_IDS).
 _MIN_SINGLE_UNIT_RATIO = Decimal("0.40")
+
+# The same idea for bundles, far lower because '5 ב-10' genuinely halves a price.
+# Below this the "bundle" is a tie-in reward ('ציפר 10 שח' ships as 10 units for
+# ₪10.01 on a ₪39 item), not a price for buying N of the item.
+_MIN_BUNDLE_UNIT_RATIO = Decimal("0.15")
 _CENT = Decimal("0.01")
 
 
@@ -95,6 +101,36 @@ class Promotion:
         if self.ends_at and now > self.ends_at:
             return False
         return True
+
+
+def per_unit_price(promo: Promotion, shelf_price: Decimal) -> Promotion:
+    """Restate a weighed-goods offer so its price means what its kind says.
+
+    Suppliers disagree about what the price refers to. '9.90 לק"ג' arrives both
+    as (0.01 kg, ₪9.90) and as (0.01 kg, ₪0.10), and '2 ק"ג ב-70' as
+    (1.85 kg, ₪64.75). Taken literally the second quotes tomatoes at ten agorot.
+    The shelf price tells them apart: price ÷ quantity is the per-kilo price when
+    it is below the shelf price, or when the literal figure is too small to be
+    one. It is also the dearer reading, so a row is never quoted too cheaply.
+    """
+    qty, price = promo.min_qty, promo.discounted_price
+    if not price or qty <= 0 or qty == 1:
+        return promo
+    if promo.reward_kind == "BUNDLE_PRICE":
+        # '3 ק"ג ב-70' as (2.8 kg, ₪23.33): a total below the price of ONE kilo is
+        # not a total. Whole quantities are left alone; those are real bundles.
+        if qty != int(qty) and price < shelf_price:
+            return replace(promo, discounted_price=_money(price * qty))
+        return promo
+    if promo.reward_kind != "FIXED_PRICE" or qty >= 2:
+        return promo
+    if qty > 1 and price < shelf_price:         # the same, just under two kilos
+        return promo
+    scaled = price / qty
+    literal_is_absurd = price < shelf_price * _MIN_SINGLE_UNIT_RATIO
+    if qty > 1 or scaled < shelf_price or literal_is_absurd:
+        return replace(promo, discounted_price=_money(scaled))
+    return promo
 
 
 @dataclass
@@ -167,6 +203,13 @@ def _evaluate(
     savings = _ZERO
     consumed: dict[int, Decimal] = {}
     kind = promo.reward_kind
+    # 'בקניית 2 ומעלה — 20% הנחה': below the minimum there is no offer at all.
+    if (
+        kind in ("PCT_OFF", "FIXED_PRICE")
+        and promo.min_qty > 1
+        and sum(q for _, q in units) < promo.min_qty
+    ):
+        return None
 
     if kind == "FIXED_PRICE":
         if promo.discounted_price is None or promo.discounted_price <= 0:
@@ -224,7 +267,23 @@ def _evaluate(
             bundled_cost += ln.unit_price * take
             consumed[ln.canonical_id] = consumed.get(ln.canonical_id, _ZERO) + take
             needed -= take
-        savings = bundled_cost - (Decimal(bundles) * promo.discounted_price)
+        promo_cost = Decimal(bundles) * promo.discounted_price
+        if promo_cost < bundled_cost * _MIN_BUNDLE_UNIT_RATIO:
+            return None
+        savings = bundled_cost - promo_cost
+
+    elif kind == "NTH_PCT":
+        if not promo.discount_rate or not 0 < promo.discount_rate < 1 or promo.min_qty < 2:
+            return None
+        sets = int(sum(q for _, q in units) // promo.min_qty)
+        if sets < 1:
+            return None
+        reduced = Decimal(sets)
+        for ln, qty in sorted(units, key=lambda t: t[0].unit_price):   # cheapest, as in 1+1
+            take = min(qty, reduced)
+            savings += ln.unit_price * take * promo.discount_rate
+            reduced -= take
+            consumed[ln.canonical_id] = consumed.get(ln.canonical_id, _ZERO) + qty
 
     elif kind == "NTH_FREE":
         # Buy `min_qty` of the trigger items, get one unit free.
@@ -282,13 +341,20 @@ def _compatible(subset: list[_Candidate]) -> bool:
 
     Rule: for any canonical product, EITHER a single non-stacking promotion
     (`allowmultiplediscounts = 0`) OR any number of stacking ones — never both.
+
+    Stacking only ever means percentages. Every saving here is measured from the
+    shelf price, so adding up two offers that each SET a price ('8.90' and '10.00'
+    on one ₪16.10 toothpaste) charged ₪2.80 for it.
     """
+    def exclusive(cand: _Candidate) -> bool:
+        return not cand.promo.allow_stacking or cand.promo.reward_kind != "PCT_OFF"
+
     by_item: dict[int, list[_Candidate]] = {}
     for cand in subset:
         for cid in cand.consumed:
             by_item.setdefault(cid, []).append(cand)
     return not any(
-        len(cands) > 1 and any(not c.promo.allow_stacking for c in cands)
+        len(cands) > 1 and any(exclusive(c) for c in cands)
         for cands in by_item.values()
     )
 

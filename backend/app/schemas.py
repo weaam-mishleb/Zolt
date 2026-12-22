@@ -164,6 +164,14 @@ class AvailablePromotion(BaseModel):
     units_needed: float | None = None     # min_qty − quantity already in the basket
 
 
+class ListedPromotion(AvailablePromotion):
+    """One entry of "every promotion on this product at this branch"."""
+
+    # Who can use it: None = everyone, else "club" | "coupon" | "conditional".
+    restriction: str | None = None
+    applied: bool = False                 # already reflected in the line's price
+
+
 class StoreItemPrice(BaseModel):
     product_id: int
     quantity: float
@@ -179,6 +187,9 @@ class StoreItemPrice(BaseModel):
     # tell we compared them — this is that receipt. Only ever an offer that is
     # genuinely not cheaper than what we charged.
     alternative_promotion: AvailablePromotion | None = None
+    # Everything running on this product here, including offers the price above
+    # deliberately ignores because not every shopper can use them.
+    promotions: list[ListedPromotion] = []
     found: bool
 
 
