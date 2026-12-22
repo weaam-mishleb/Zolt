@@ -176,7 +176,7 @@ A classic **3-tier monolith**:
 
 | Tier | Technology |
 |------|------------|
-| **Frontend** | React 18 · Vite 5 · Tailwind CSS v4 · full RTL · IBM Plex Sans Hebrew, Karantina, Barlow Semi Condensed · lucide-react · on **Vercel** |
+| **Frontend** | React 18 · Vite 8 · Tailwind CSS v4 · full RTL · IBM Plex Sans Hebrew, Karantina, Barlow Semi Condensed · lucide-react · on **Vercel** |
 | **Backend** | Python · FastAPI · SQLAlchemy (QueuePool) · PyMySQL · PyJWT · bcrypt · Google/Apple ID tokens · on **Render** |
 | **Database** | **TiDB Cloud Starter** in production, MySQL 8.0 in Docker locally (`utf8mb4`, unique upsert keys) |
 | **ETL** | stdlib `csv` streaming · Kaggle dataset · sliced upserts · **GitHub Actions** matrix, nightly |
