@@ -10,6 +10,12 @@ import ToastStack, { useToasts } from './components/Toast.jsx'
 import AuthModal from './components/AuthModal.jsx'
 import Substitutes from './components/Substitutes.jsx'
 import CompareLoading from './components/CompareLoading.jsx'
+import ChainStrip from './components/ChainStrip.jsx'
+import ChainsPage from './pages/ChainsPage.jsx'
+import ChainPage from './pages/ChainPage.jsx'
+import StorePage from './pages/StorePage.jsx'
+import { useRoute } from './hooks/useRoute.js'
+import { chainName } from './utils/chainName.js'
 import { BottomSheet, MobileBasketBar } from './components/MobileBasketBar.jsx'
 import { useMediaQuery } from './hooks/useMediaQuery.js'
 import { basketSummary, compareBasket, getCities, lookupBarcode, saveCart } from './api'
@@ -23,6 +29,7 @@ const BarcodeScannerModal = lazy(() => import('./components/BarcodeScannerModal.
 const STORAGE_KEY = 'zolt.basket'
 
 export default function App() {
+  const [route, navigate] = useRoute()
   const [basket, setBasket] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? []
@@ -251,6 +258,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recompare, basket])
 
+  // From a branch page: compare the same basket across every branch in its city.
+  function compareInCity(storeCity) {
+    setCity(storeCity)
+    navigate('/')
+    setRecompare(true)
+  }
+
   async function handleCompare() {
     if (!basket.length || !city) return
     setSheetOpen(false)
@@ -281,6 +295,8 @@ export default function App() {
   return (
     <div className="flex min-h-full flex-col">
       <Header
+        navigate={navigate}
+        route={route.name}
         auth={auth}
         onSignInClick={() => setAuthOpen(true)}
         onLoadCart={handleLoadCart}
@@ -291,6 +307,24 @@ export default function App() {
           results in DOM order; from lg it moves into its own column spanning
           both rows, which is what lets it stay beside the results. Below lg it
           is not in the grid at all: it lives in the bottom bar and sheet. */}
+      {route.name === 'chains' && <ChainsPage navigate={navigate} />}
+      {route.name === 'chain' && <ChainPage chainId={route.chainId} navigate={navigate} />}
+      {route.name === 'store' && (
+        <StorePage
+          storeId={route.storeId}
+          basket={basket}
+          isLg={isLg}
+          navigate={navigate}
+          onAdd={addProduct}
+          onInc={inc}
+          onDec={dec}
+          onSetQty={setQty}
+          onRemove={remove}
+          onCompareCity={compareInCity}
+        />
+      )}
+
+      {route.name === 'home' && (
       <main
         className={`mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-6 px-4 pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] ${
           !isLg && basket.length ? 'pb-28' : 'pb-10'
@@ -305,6 +339,7 @@ export default function App() {
           </p>
 
           <SearchBar onAdd={addProduct} onScanClick={openScanner} />
+          {!comparison && !comparing && <ChainStrip navigate={navigate} />}
         </section>
 
         {isLg && (
@@ -346,7 +381,7 @@ export default function App() {
                 <Substitutes
                   city={comparison.city}
                   storeId={winnerStore?.store_id ?? null}
-                  storeName={winnerStore?.chain_name ?? null}
+                  storeName={winnerStore ? chainName(winnerStore.chain_id, winnerStore.chain_name) : null}
                   items={compareItems}
                   products={basket.map((it) => it.product)}
                   onSwap={swapProduct}
@@ -388,12 +423,17 @@ export default function App() {
           )}
         </section>
       </main>
+      )}
 
-      <footer className={`mx-auto w-full max-w-6xl px-4 py-6 text-xs text-mute ${!isLg && basket.length ? 'mb-20' : ''}`}>
+      <footer
+        className={`mx-auto w-full max-w-6xl px-4 py-6 text-xs text-mute ${
+          !isLg && basket.length && (route.name === 'home' || route.name === 'store') ? 'mb-20' : ''
+        }`}
+      >
         המחירים מגיעים מהקבצים שרשתות השיווק מפרסמות לפי חוק המזון, ומתעדכנים כל לילה.
       </footer>
 
-      {!isLg && basket.length > 0 && (
+      {route.name === 'home' && !isLg && basket.length > 0 && (
         <MobileBasketBar
           count={basketCount}
           city={city}
@@ -403,7 +443,7 @@ export default function App() {
           onCompare={handleCompare}
         />
       )}
-      {!isLg && (
+      {route.name === 'home' && !isLg && (
         <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} label="הסל שלי">
           <BasketSidebar
             items={basket}

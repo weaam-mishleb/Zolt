@@ -35,6 +35,27 @@ class StoreOut(BaseModel):
     zip_code: str | None = None
 
 
+class ChainOut(BaseModel):
+    chain_id: str                 # key: the larger of the merged ids
+    chain_ids: list[str]          # every chain id listed under this name
+    chain_name: str
+    store_count: int              # live branches
+    city_count: int
+
+
+class BranchOut(BaseModel):
+    id: int
+    chain_id: str
+    chain_name: str
+    store_name: str | None = None
+    address: str | None = None
+    city: str | None = None
+
+
+class StoreProductOut(ProductOut):
+    price: float                  # this branch's shelf price
+
+
 # ── Basket comparison ────────────────────────────────────────────
 class BasketItemIn(BaseModel):
     product_id: int
@@ -56,6 +77,11 @@ class BasketSubstitutesRequest(BasketCompareRequest):
         description="Price at this branch only (e.g. the comparison's winner); "
         "omit for the cheapest price anywhere in the city",
     )
+
+
+class BasketAtStoreRequest(BaseModel):
+    store_id: int = Field(..., description="The branch to price the basket at")
+    items: list[BasketItemIn] = Field(default_factory=list, description="Basket lines")
 
 
 class BasketSummaryRequest(BaseModel):

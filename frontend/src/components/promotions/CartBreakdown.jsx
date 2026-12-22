@@ -1,3 +1,4 @@
+import { chainName } from '../../utils/chainName.js'
 import PromotionBadge, { promoLabel } from './PromotionBadge.jsx'
 
 /**
@@ -108,9 +109,9 @@ export default function CartBreakdown({ store, products = [] }) {
       {/* The tag above already names the branch and the total; this is the
           receipt behind it, so its header only says whose receipt it is. */}
       <header className="flex items-center gap-3 border-b border-line pb-3">
-        <ChainLogo chainId={store.chain_id} name={store.chain_name} size={36} />
+        <ChainLogo chainId={store.chain_id} name={chainName(store.chain_id, store.chain_name)} size={36} />
         <div className="min-w-0">
-          <h3 className="font-semibold">הקבלה ב{store.chain_name}</h3>
+          <h3 className="font-semibold">הקבלה ב{chainName(store.chain_id, store.chain_name)}</h3>
           <p className="mt-0.5 text-[13px] text-mute">כל מוצר והמחיר שתשלמו עליו, כולל מבצעים</p>
         </div>
       </header>

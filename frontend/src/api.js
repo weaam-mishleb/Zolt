@@ -197,3 +197,27 @@ export function getEtlStatus(token) {
 export function getEtlJobs(token, limit = 5) {
   return http(`/admin/etl/jobs?limit=${limit}`, auth(token))
 }
+
+// ── Browse by chain ──────────────────────────────────────
+export function getChains() {
+  return httpWakeful('/stores/chains')
+}
+
+export function getChainBranches(chainId) {
+  return httpWakeful(`/stores/chains/${encodeURIComponent(chainId)}/branches`)
+}
+
+export function getStore(storeId) {
+  return httpWakeful(`/stores/${storeId}`)
+}
+
+/** What one branch sells, with its prices. */
+export function searchStoreProducts(storeId, q, limit = 12) {
+  const params = new URLSearchParams({ q, limit: String(limit) })
+  return http(`/stores/${storeId}/products?${params.toString()}`)
+}
+
+/** The basket priced at one branch: same matching and promotions as compare. */
+export function basketAtStore(storeId, items) {
+  return http('/basket/store', { method: 'POST', body: JSON.stringify({ store_id: storeId, items }) })
+}

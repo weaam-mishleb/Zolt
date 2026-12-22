@@ -1,0 +1,169 @@
+"""Browse by chain: merging chain ids, the routes, and pricing at one branch.
+
+DB-free: the services are stubbed for the routes, and compare_basket runs
+against a fake session that records the SQL it was given.
+"""
+from __future__ import annotations
+
+import os
+from decimal import Decimal
+from types import SimpleNamespace
+
+os.environ.setdefault("SCHEDULER_ENABLED", "false")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from backend.app.main import app  # noqa: E402
+from backend.app.services import chains as C  # noqa: E402
+from backend.app.services import comparison  # noqa: E402
+
+client = TestClient(app)
+
+
+# ── merge_chains ─────────────────────────────────────────────────
+def test_merge_chains_folds_ids_with_the_same_name():
+    rows = [
+        {"chain_id": "B", "chain_name": "משנת יוסף", "store_count": 1, "city_count": 1},
+        {"chain_id": "A", "chain_name": "משנת יוסף ", "store_count": 4, "city_count": 2},
+        {"chain_id": "S", "chain_name": "שופרסל", "store_count": 300, "city_count": 90},
+    ]
+    out = C.merge_chains(rows)
+    assert [c["chain_name"] for c in out] == ["שופרסל", "משנת יוסף"]
+    yosef = out[1]
+    # Keyed by the larger half; both ids kept; branches add up.
+    assert yosef["chain_id"] == "A"
+    assert yosef["chain_ids"] == ["A", "B"]
+    assert yosef["store_count"] == 5 and yosef["city_count"] == 2
+
+
+def test_merge_chains_skips_nameless_rows():
+    rows = [{"chain_id": "X", "chain_name": None, "store_count": 3, "city_count": 1}]
+    assert C.merge_chains(rows) == []
+
+
+# ── routes ───────────────────────────────────────────────────────
+BRANCH = {"id": 827, "chain_id": "S", "chain_name": "סופר ספיר",
+          "store_name": "סופר ספיר אריאל ב", "address": "הציונות 78", "city": "אריאל"}
+
+
+def test_chains_route(monkeypatch):
+    monkeypatch.setattr(C, "list_chains", lambda db: [
+        {"chain_id": "S", "chain_ids": ["S"], "chain_name": "סופר ספיר", "store_count": 93, "city_count": 46}
+    ])
+    r = client.get("/stores/chains")
+    assert r.status_code == 200 and r.json()[0]["store_count"] == 93
+
+
+def test_branches_route_404_for_unknown_chain(monkeypatch):
+    monkeypatch.setattr(C, "chain_branches", lambda db, cid: [])
+    assert client.get("/stores/chains/nope/branches").status_code == 404
+    monkeypatch.setattr(C, "chain_branches", lambda db, cid: [BRANCH])
+    r = client.get("/stores/chains/S/branches")
+    assert r.status_code == 200 and r.json()[0]["city"] == "אריאל"
+
+
+def test_store_route_and_404(monkeypatch):
+    monkeypatch.setattr(C, "get_store", lambda db, sid: BRANCH if sid == 827 else None)
+    assert client.get("/stores/827").json()["address"] == "הציונות 78"
+    assert client.get("/stores/1").status_code == 404
+
+
+def test_cities_route_is_not_taken_by_store_id(monkeypatch):
+    from backend.app.services import search
+    monkeypatch.setattr(search, "list_cities", lambda db: ["אריאל"])
+    assert client.get("/stores/cities").json() == ["אריאל"]
+
+
+def test_store_products_route_passes_query(monkeypatch):
+    seen = {}
+
+    def fake(db, sid, q, limit):
+        seen.update(sid=sid, q=q, limit=limit)
+        return [{"id": 1, "barcode": "7290000000001", "name": "במבה - 60 גרם", "price": 4.5}]
+
+    monkeypatch.setattr(C, "search_in_store", fake)
+    r = client.get("/stores/827/products", params={"q": "במבה"})
+    assert r.status_code == 200 and r.json()[0]["price"] == 4.5
+    assert seen == {"sid": 827, "q": "במבה", "limit": 20}
+
+
+def test_basket_at_store_validates_and_404s(monkeypatch):
+    assert client.post("/basket/store", json={"store_id": 827, "items": []}).status_code == 400
+    monkeypatch.setattr(C, "get_store", lambda db, sid: None)
+    r = client.post("/basket/store", json={"store_id": 9, "items": [{"product_id": 1, "quantity": 1}]})
+    assert r.status_code == 404
+
+
+def test_basket_at_store_prices_that_branch(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(C, "get_store", lambda db, sid: BRANCH)
+
+    def fake(db, city, items, store_id=None):
+        seen.update(city=city, store_id=store_id)
+        return {"city": city, "requested_product_ids": [1], "products": [], "store_count": 0,
+                "complete_store_count": 0, "stores": []}
+
+    monkeypatch.setattr(comparison, "compare_basket", fake)
+    r = client.post("/basket/store", json={"store_id": 827, "items": [{"product_id": 1, "quantity": 2}]})
+    assert r.status_code == 200
+    assert seen == {"city": "אריאל", "store_id": 827}
+
+
+# ── compare_basket(store_id=…) ───────────────────────────────────
+class _Result:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self._rows
+
+    def first(self):
+        return self._rows[0] if self._rows else None
+
+
+class _FakeDB:
+    """Answers the product lookup and the price query; records the SQL."""
+
+    def __init__(self):
+        self.sql = []
+        self.params = []
+
+    def execute(self, stmt, params=None):
+        sql = str(stmt)
+        self.sql.append(sql)
+        self.params.append(params or {})
+        if "FROM products WHERE id IN" in sql:
+            return _Result([{"id": 1, "name": "במבה - 60 גרם", "barcode": "1", "manufacturer": "אסם",
+                             "unit_of_measure": None, "is_weighted": False}])
+        if "JOIN prices pr" in sql:
+            return _Result([{"store_id": 827, "chain_id": "S", "chain_name": "סופר ספיר",
+                             "store_name": "אריאל ב", "address": "הציונות 78", "city": "אריאל",
+                             "product_id": 1, "price": Decimal("4.50")}])
+        return _Result([])
+
+
+def test_compare_basket_with_store_id_filters_to_that_branch(monkeypatch):
+    from backend.app.services import promotions
+    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
+    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, n: [])
+    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, b, s: [])
+    db = _FakeDB()
+    out = comparison.compare_basket(db, "אריאל", [SimpleNamespace(product_id=1, quantity=2)], store_id=827)
+    price_sql = next(s for s in db.sql if "JOIN prices pr" in s)
+    assert "s.id = :sid" in price_sql and "s.city = :city" not in price_sql
+    assert db.params[db.sql.index(price_sql)]["sid"] == 827
+    assert out["stores"][0]["store_id"] == 827 and out["stores"][0]["total"] == 9.0
+
+
+def test_compare_basket_without_store_id_still_filters_by_city(monkeypatch):
+    from backend.app.services import promotions
+    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
+    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, n: [])
+    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, b, s: [])
+    db = _FakeDB()
+    comparison.compare_basket(db, "אריאל", [SimpleNamespace(product_id=1, quantity=1)])
+    price_sql = next(s for s in db.sql if "JOIN prices pr" in s)
+    assert "s.city = :city" in price_sql and "s.id = :sid" not in price_sql

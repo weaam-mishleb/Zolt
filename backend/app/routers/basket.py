@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..schemas import (
+    BasketAtStoreRequest,
     BasketCompareRequest,
     BasketCompareResponse,
     BasketSummaryRequest,
@@ -13,7 +14,7 @@ from ..schemas import (
     BasketSummaryResponse,
     SubstituteSuggestion,
 )
-from ..services import comparison, substitutes
+from ..services import chains, comparison, substitutes
 
 router = APIRouter(prefix="/basket", tags=["basket"])
 
@@ -38,7 +39,7 @@ def _validate_items(items, *, allow_empty: bool = False) -> None:
         )
 
 
-@router.post("/compare", response_model=BasketCompareResponse, summary="Compare a basket across the 3 chains")
+@router.post("/compare", response_model=BasketCompareResponse, summary="Compare a basket across every branch in a city")
 def compare(req: BasketCompareRequest, db: Session = Depends(get_db)):
     """Σ(price × quantity) per branch in the requested city, ranked ascending.
 
@@ -79,3 +80,21 @@ def basket_substitutes(req: BasketSubstitutesRequest, db: Session = Depends(get_
     return substitutes.find_substitutes(
         db, req.city, [it.product_id for it in req.items], store_id=req.store_id
     )
+
+
+@router.post(
+    "/store",
+    response_model=BasketCompareResponse,
+    summary="Price a basket at one branch",
+)
+def basket_at_store(req: BasketAtStoreRequest, db: Session = Depends(get_db)):
+    """The same matching and promotions as /compare, for one chosen branch.
+
+    `stores` holds that branch with a line per item (missing ones marked), or is
+    empty when the branch sells none of them. 404 for an unknown or retired
+    branch."""
+    _validate_items(req.items)
+    store = chains.get_store(db, req.store_id)
+    if store is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found")
+    return comparison.compare_basket(db, store["city"] or "", req.items, store_id=req.store_id)

@@ -161,7 +161,7 @@ export default function BasketSidebar({
  * while typing, and falls back to 1 on blur / invalid input. Stays in sync with
  * the +/- buttons via the `value` prop.
  */
-function QuantityInput({ value, onChange }) {
+export function QuantityInput({ value, onChange }) {
   const [text, setText] = useState(String(value))
 
   useEffect(() => {

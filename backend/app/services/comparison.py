@@ -445,7 +445,7 @@ def build_comparison(
     }
 
 
-def compare_basket(db: Session, city: str, items: list) -> dict:
+def compare_basket(db: Session, city: str, items: list, *, store_id: int | None = None) -> dict:
     """Compare a basket with tiered product matching (per store, per item):
 
       Tier 1 — the exact submitted product_id, if the store carries it.
@@ -457,6 +457,10 @@ def compare_basket(db: Session, city: str, items: list) -> dict:
     For each (store, item) we take the BEST available tier and the cheapest price
     within it — an exact/name match is never overridden by a cheaper-but-wrong
     fuzzy match. The response shape (one representative id per item) is unchanged.
+
+    With `store_id` the same matching runs for that one branch only (the
+    "my branch" view), whatever its city: the result holds that branch alone,
+    or no branch when it sells none of the items.
     """
     empty = {
         "city": city,
@@ -533,11 +537,12 @@ def compare_basket(db: Session, city: str, items: list) -> dict:
             FROM stores s
             {LIVE_STORES_JOIN}
             JOIN prices pr ON pr.store_id = s.id
-            WHERE s.city = :city AND pr.product_id IN :pids
+            WHERE {"s.id = :sid" if store_id is not None else "s.city = :city"}
+              AND pr.product_id IN :pids
               AND {LIVE_STORES_WHERE}
             """
         ).bindparams(bindparam("pids", expanding=True)),
-        {"city": city, "pids": all_pids},
+        {"city": city, "sid": store_id, "pids": all_pids},
     ).mappings().all()
 
     price_at: dict[tuple[int, int], Decimal] = {}

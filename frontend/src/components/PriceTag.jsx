@@ -1,3 +1,4 @@
+import { chainName } from '../utils/chainName.js'
 import Price, { ils } from './Price.jsx'
 import { storeLabel } from '../utils/storeLabel.js'
 import ChainLogo from './ChainLogo.jsx'
@@ -24,9 +25,9 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <ChainLogo chainId={winner.chain_id} name={winner.chain_name} size={44} />
+          <ChainLogo chainId={winner.chain_id} name={chainName(winner.chain_id, winner.chain_name)} size={44} />
           <div className="min-w-0">
-            <p className="text-lg font-bold leading-tight sm:text-xl">{winner.chain_name}</p>
+            <p className="text-lg font-bold leading-tight sm:text-xl">{chainName(winner.chain_id, winner.chain_name)}</p>
             <p className="mt-0.5 truncate text-sm text-ink-soft">
               {storeLabel(winner)}
               {winner.address ? `, ${winner.address}` : ''}
@@ -46,7 +47,7 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
       <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-3.5 pt-2.5 text-[13px] font-medium sm:px-5">
         {vsRunnerUp > 0.005 && (
           <li>
-            <strong className="num font-bold">{ils.format(vsRunnerUp)}</strong> פחות מ{runnerUp.chain_name}
+            <strong className="num font-bold">{ils.format(vsRunnerUp)}</strong> פחות מ{chainName(runnerUp.chain_id, runnerUp.chain_name)}
           </li>
         )}
         {vsNational > 0.005 && (

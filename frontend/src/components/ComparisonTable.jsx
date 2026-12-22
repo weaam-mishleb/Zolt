@@ -1,3 +1,4 @@
+import { chainName } from '../utils/chainName.js'
 import { useState } from 'react'
 import { storeLabel } from '../utils/storeLabel.js'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
@@ -250,8 +251,8 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                         חסרים {s.missing_count}
                       </span>
                     )}
-                    <ChainLogo chainId={s.chain_id} name={s.chain_name} size={28} />
-                    <span className="font-semibold text-ink">{s.chain_name}</span>
+                    <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={28} />
+                    <span className="font-semibold text-ink">{chainName(s.chain_id, s.chain_name)}</span>
                     <span className="text-xs text-ink-soft">{storeLabel(s)}</span>
                     {s.address && <span className="text-[11px] text-mute">{s.address}</span>}
                     {s.pct_above_cheapest > 0 && (
@@ -386,8 +387,8 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
                 }`}
               >
                 {!s.is_complete && <TriangleAlert size={11} aria-label="חסרים מוצרים" />}
-                <ChainLogo chainId={s.chain_id} name={s.chain_name} size={16} />
-                {s.chain_name}
+                <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={16} />
+                {chainName(s.chain_id, s.chain_name)}
               </span>
               <Price value={s.total} className="text-[15px] font-bold" agorotClassName="text-[0.65em]" />
             </button>
@@ -402,9 +403,9 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
-            <ChainLogo chainId={selected.chain_id} name={selected.chain_name} size={36} />
+            <ChainLogo chainId={selected.chain_id} name={chainName(selected.chain_id, selected.chain_name)} size={36} />
             <div className="min-w-0">
-              <p className="truncate text-base font-semibold">{selected.chain_name}</p>
+              <p className="truncate text-base font-semibold">{chainName(selected.chain_id, selected.chain_name)}</p>
               <p className="truncate text-sm text-ink-soft">{storeLabel(selected)}</p>
               {selected.address && <p className="truncate text-xs text-mute">{selected.address}</p>}
             </div>
@@ -577,7 +578,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
                   {incompleteStores.map((s) => (
                     <li key={s.store_id}>
                       <span className="font-medium text-ink">
-                        {s.chain_name}, {storeLabel(s)}:
+                        {chainName(s.chain_id, s.chain_name)}, {storeLabel(s)}:
                       </span>{' '}
                       {s.missing_product_ids.map(productName).join(', ')}
                     </li>

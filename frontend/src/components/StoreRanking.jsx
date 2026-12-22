@@ -1,3 +1,4 @@
+import { chainName } from '../utils/chainName.js'
 import { ChevronLeft } from 'lucide-react'
 import { storeLabel } from '../utils/storeLabel.js'
 import ChainLogo from './ChainLogo.jsx'
@@ -44,9 +45,9 @@ export default function StoreRanking({ stores, winnerStoreId, onSelect }) {
                 </span>
 
                 <span className="flex min-w-0 items-start gap-2.5">
-                <ChainLogo chainId={s.chain_id} name={s.chain_name} size={32} className="mt-0.5" />
+                <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={32} className="mt-0.5" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold leading-tight">{s.chain_name}</span>
+                  <span className="block truncate font-semibold leading-tight">{chainName(s.chain_id, s.chain_name)}</span>
                   <span className="block truncate text-[13px] text-mute">
                     {storeLabel(s)}
                     {s.address ? `, ${s.address}` : ''}
