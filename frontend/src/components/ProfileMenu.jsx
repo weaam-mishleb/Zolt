@@ -44,6 +44,7 @@ export default function ProfileMenu({
   onSignInClick,
   onSignOut,
   onLoadCart,
+  ask,
   reloadKey = 0,
 }) {
   const [open, setOpen] = useState(false)
@@ -53,7 +54,10 @@ export default function ProfileMenu({
   const boxRef = useRef(null)
 
   useEffect(() => {
-    const onDoc = (e) => boxRef.current && !boxRef.current.contains(e.target) && setOpen(false)
+    // A question about one of these carts is asked in a window outside this
+    // menu; answering it should not close the menu.
+    const onDoc = (e) =>
+      boxRef.current && !boxRef.current.contains(e.target) && !e.target.closest('dialog') && setOpen(false)
     const onKey = (e) => e.key === 'Escape' && setOpen(false)
     document.addEventListener('mousedown', onDoc)
     document.addEventListener('keydown', onKey)
@@ -93,7 +97,13 @@ export default function ProfileMenu({
   }
 
   async function handleDelete(cart) {
-    if (!window.confirm(`למחוק את "${cart.cart_name}"?`)) return
+    const sure = await ask({
+      title: `למחוק את "${cart.cart_name}"?`,
+      detail: 'הסל השמור יימחק ולא יהיה אפשר לשחזר אותו.',
+      confirm: 'מחיקה',
+      danger: true,
+    })
+    if (!sure) return
     setBusyId(cart.id)
     try {
       await deleteCart(token, cart.id)

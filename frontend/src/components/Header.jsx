@@ -1,7 +1,7 @@
 import { Store } from 'lucide-react'
 import ProfileMenu from './ProfileMenu.jsx'
 
-export default function Header({ navigate, onHome, route, auth, onSignInClick, onLoadCart, cartsReloadKey }) {
+export default function Header({ navigate, onHome, route, auth, onSignInClick, onLoadCart, ask, cartsReloadKey }) {
   const go = (to) => (e) => {
     if (!navigate) return
     e.preventDefault()
@@ -46,6 +46,7 @@ export default function Header({ navigate, onHome, route, auth, onSignInClick, o
               onSignInClick={onSignInClick}
               onSignOut={auth.signOut}
               onLoadCart={onLoadCart}
+              ask={ask}
               reloadKey={cartsReloadKey}
             />
           )}

@@ -8,6 +8,7 @@ import DiscoveryView from './components/DiscoveryView.jsx'
 import CartBreakdown from './components/promotions/CartBreakdown.jsx'
 import ToastStack, { useToasts } from './components/Toast.jsx'
 import AuthModal from './components/AuthModal.jsx'
+import { useAsk } from './components/AskDialog.jsx'
 import Substitutes from './components/Substitutes.jsx'
 import CompareLoading from './components/CompareLoading.jsx'
 import ChainStrip from './components/ChainStrip.jsx'
@@ -95,13 +96,16 @@ export default function App() {
   const winnerStore =
     comparison?.stores?.find((s) => s.store_id === comparison.winner_store_id) ?? null
 
+  const { ask, dialog: askDialog } = useAsk()
+
   function addProduct(product) {
+    if (basket.length >= 50 && !basket.some((it) => it.product.id === product.id)) {
+      pushToast('הסל מלא', { tone: 'error', detail: 'הסל מוגבל ל-50 מוצרים שונים' })
+      return
+    }
     setBasket((prev) => {
       const existing = prev.find((it) => it.product.id === product.id)
-      if (!existing && prev.length >= 50) {
-        window.alert('הסל מוגבל ל-50 מוצרים שונים')
-        return prev
-      }
+      if (!existing && prev.length >= 50) return prev
       if (existing) {
         return prev.map((it) =>
           it.product.id === product.id ? { ...it, quantity: it.quantity + 1 } : it,
@@ -144,13 +148,13 @@ export default function App() {
   const [cartsVersion, setCartsVersion] = useState(0)
 
   const handleSaveCart = useCallback(async () => {
-    const name = window.prompt('איך לקרוא לסל?', 'קניות לשבת')
-    if (name === null) return // cancelled
-    const cartName = name.trim()
-    if (!cartName) {
-      pushToast('צריך שם לסל', { tone: 'error' })
-      return
-    }
+    const cartName = await ask({
+      title: 'איך לקרוא לסל?',
+      detail: 'הסל יחכה לכם בתפריט החשבון.',
+      confirm: 'שמירה',
+      input: { value: 'קניות לשבת', maxLength: 120 },
+    })
+    if (!cartName) return // cancelled
 
     setSavingCart(true)
     try {
@@ -163,7 +167,7 @@ export default function App() {
     } finally {
       setSavingCart(false)
     }
-  }, [auth.token, basket, pushToast])
+  }, [ask, auth.token, basket, pushToast])
 
   /**
    * Replace the basket with a saved one.
@@ -173,8 +177,16 @@ export default function App() {
    * neither. The confirm only appears when there is something to lose.
    */
   const handleLoadCart = useCallback(
-    (items, detail) => {
-      if (basket.length && !window.confirm('טעינת הסל תחליף את הסל הנוכחי. להמשיך?')) return
+    async (items, detail) => {
+      if (
+        basket.length &&
+        !(await ask({
+          title: 'להחליף את הסל הנוכחי?',
+          detail: 'המוצרים שבסל עכשיו יוחלפו בסל השמור.',
+          confirm: 'החלפה',
+        }))
+      )
+        return
 
       setBasket(items.map((i) => ({ product: i.product, quantity: i.quantity })))
 
@@ -190,7 +202,7 @@ export default function App() {
             : `${detail?.cart_name ?? ''} · ${items.length} מוצרים`,
       })
     },
-    [basket.length, pushToast],
+    [ask, basket.length, pushToast],
   )
 
   const handleScan = useCallback(
@@ -248,8 +260,14 @@ export default function App() {
     )
 
   const remove = (id) => setBasket((prev) => prev.filter((it) => it.product.id !== id))
-  const clear = () => {
-    if (window.confirm('לרוקן את כל הסל?')) setBasket([])
+  const clear = async () => {
+    const sure = await ask({
+      title: 'לרוקן את הסל?',
+      detail: 'כל המוצרים יוסרו מהסל.',
+      confirm: 'ריקון הסל',
+      danger: true,
+    })
+    if (sure) setBasket([])
   }
 
   // Swapping in a cheaper substitute keeps the line's quantity and compares
@@ -326,6 +344,7 @@ export default function App() {
         auth={auth}
         onSignInClick={() => setAuthOpen(true)}
         onLoadCart={handleLoadCart}
+        ask={ask}
         cartsReloadKey={cartsVersion}
       />
 
@@ -513,6 +532,8 @@ export default function App() {
         onSignUp={auth.signUp}
         onProviderSignIn={auth.signInWithProvider}
       />
+
+      {askDialog}
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
