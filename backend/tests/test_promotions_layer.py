@@ -15,7 +15,7 @@ from sqlalchemy.exc import OperationalError
 from backend.app.services import promotions as promotions_module
 from backend.app.services.promo_engine import Promotion
 from backend.app.services.promotions import (
-    _SELECT_ACTIVE,
+    _SELECT_RUNNING,
     _attach_available,
     _rerank,
     apply_promotions,
@@ -190,7 +190,7 @@ def test_available_promotion_never_advertises_a_100_percent_coupon():
 
 
 def test_active_query_excludes_club_and_unmodelled_free_promotions():
-    sql = " ".join(str(_SELECT_ACTIVE).split())
+    sql = " ".join(str(_SELECT_RUNNING).split())
     assert "p.club_id IS NULL" in sql
     assert "0 - כלל הלקוחות" in sql
     assert "p.discount_rate < 1" in sql
@@ -531,11 +531,11 @@ def test_implausible_min_qty_is_filtered_not_capped():
     Filtered, never capped: rewriting 10000 to 50 would invent an offer the shop
     never made, and nothing tells us what the real threshold was.
     """
-    from backend.app.services.promotions import MAX_PLAUSIBLE_MIN_QTY, _SELECT_ACTIVE
+    from backend.app.services.promotions import MAX_PLAUSIBLE_MIN_QTY, _SELECT_RUNNING
 
     assert MAX_PLAUSIBLE_MIN_QTY == 50
     # the guard lives in the one query every promotion enters through
-    assert "p.min_qty <= :max_min_qty" in str(_SELECT_ACTIVE)
+    assert "p.min_qty <= :max_min_qty" in str(_SELECT_RUNNING)
 
 
 @pytest.mark.parametrize("min_qty, kept", [(1, True), (3, True), (12, True), (50, True), (51, False), (10000, False)])
@@ -614,13 +614,13 @@ class _PromoDB:
         return [r for r in self.rows if r["canonical_id"] in wanted]
 
 
-def promo_row(pid, cid, *, store_id=1, starts=None, ends=None):
+def promo_row(pid, cid, *, store_id=1, starts=None, ends=None, priced=1):
     return {
         "id": pid, "store_id": store_id, "canonical_id": cid, "is_gift": False,
         "reward_kind": "FIXED_PRICE", "min_qty": Decimal(1), "max_qty": None,
         "discounted_price": Decimal("5"), "discount_rate": None, "discount_amount": None,
         "min_basket_amount": None, "allow_stacking": False, "description": "ב-5",
-        "club_id": None, "starts_at": starts, "ends_at": ends,
+        "club_id": None, "priced": priced, "starts_at": starts, "ends_at": ends,
     }
 
 
@@ -651,3 +651,11 @@ def test_only_products_not_seen_before_are_read_and_offers_still_span_products()
     assert [p.canonical_ids for p in both[1]] == [frozenset({7, 8})]
     promotions_module.load_active_promotions(db, [3], [7], NOON)      # another area
     assert len(db.asked) == 3
+
+
+def test_an_offer_that_may_not_be_priced_is_still_listed():
+    db = _PromoDB(promo_row(1, 7), promo_row(2, 7, priced=0))
+    priced = promotions_module.load_active_promotions(db, [1], [7], NOON)
+    assert [p.id for p in priced[1]] == [1]
+    assert [r["id"] for r in promotions_module._rows(db, [1], [7], NOON)] == [1, 2]
+    assert len(db.asked) == 1
