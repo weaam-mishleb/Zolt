@@ -15,12 +15,10 @@ import { storeLabel } from '../utils/storeLabel.js'
 const UNKNOWN = 'עיר לא ידועה'
 const ONLINE = 'קניות אונליין'
 
-// A chain's web shop is published as a branch with no city; its name or
-// "address" gives it away ("אינטרנט", "משלוחים", a URL).
-const ONLINE_RE = /אינטרנט|משלוחים|אתר|online|https?:|www\.|\.co\b|\.org\b/i
 function cityOf(b) {
-  if (b.city) return b.city
-  return ONLINE_RE.test(`${b.store_name || ''} ${b.address || ''}`) ? ONLINE : UNKNOWN
+  // The server flags web shops and delivery-only venues (`online`).
+  if (b.online) return ONLINE
+  return b.city || UNKNOWN
 }
 
 export default function ChainPage({ chainId, navigate }) {

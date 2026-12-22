@@ -167,3 +167,13 @@ def test_compare_basket_without_store_id_still_filters_by_city(monkeypatch):
     comparison.compare_basket(db, "אריאל", [SimpleNamespace(product_id=1, quantity=1)])
     price_sql = next(s for s in db.sql if "JOIN prices pr" in s)
     assert "s.city = :city" in price_sql and "s.id = :sid" not in price_sql
+
+
+def test_is_online_flags_web_shops_and_listed_venues():
+    from backend.app.services.chains import is_online
+
+    assert is_online({"store_name": "אינטרנט", "address": "victoryonline.co.", "city": None})
+    assert is_online({"chain_id": "7290058108879", "sub_chain_id": "0",
+                      "store_code": "3363", "store_name": "וולט צים סנטר", "city": None})
+    assert not is_online({"store_name": "וולט באקה", "city": "באקה אל-גרביה"})
+    assert not is_online({"store_name": "המלאכה", "address": None, "city": None})

@@ -50,6 +50,7 @@ class BranchOut(BaseModel):
     store_name: str | None = None
     address: str | None = None
     city: str | None = None
+    online: bool = False
 
 
 class StoreProductOut(ProductOut):

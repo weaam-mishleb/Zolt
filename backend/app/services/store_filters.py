@@ -36,6 +36,13 @@ LIVE_STORES_JOIN = """
     ) chain_load ON chain_load.cid = s.chain_id
 """
 
+# Branches that only deliver: a web shop or a delivery-app venue with no
+# storefront. They stay listed (their prices are real) but under "online"
+# rather than a city. Most give themselves away by name; these do not.
+ONLINE_STORES = (
+    ("7290058108879", "0", "3363"),  # קינג סטור → "וולט צים סנטר"
+)
+
 # Single branches that are not shops at all.
 EXCLUDED_STORES = (
     ("7290058249350", "0", "38"),  # Wolt Market → "Wolt Market Israel Test Venue"

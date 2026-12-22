@@ -7,11 +7,13 @@ that the comparison would hide is never offered here either.
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from .cache import TTLCache
-from .store_filters import LIVE_STORES_JOIN, LIVE_STORES_WHERE
+from .store_filters import LIVE_STORES_JOIN, LIVE_STORES_WHERE, ONLINE_STORES
 
 # The chain list changes only when the nightly ETL runs.
 _chains_cache = TTLCache(maxsize=4, ttl=600)
@@ -76,7 +78,8 @@ def chain_branches(db: Session, chain_id: str) -> list[dict]:
     rows = db.execute(
         text(
             f"""
-            SELECT s.id, s.chain_id, s.chain_name, s.store_name, s.address, s.city
+            SELECT s.id, s.chain_id, s.sub_chain_id, s.store_code,
+                   s.chain_name, s.store_name, s.address, s.city
             FROM stores s
             {LIVE_STORES_JOIN}
             WHERE s.chain_id IN :cids AND {LIVE_STORES_WHERE}
@@ -85,7 +88,21 @@ def chain_branches(db: Session, chain_id: str) -> list[dict]:
         ).bindparams(bindparam("cids", expanding=True)),
         {"cids": chain["chain_ids"]},
     ).mappings().all()
-    return [dict(r) for r in rows]
+    return [{**dict(r), "online": is_online(r)} for r in rows]
+
+
+# A chain's web shop is published as a branch; its name or "address" gives it
+# away ("אינטרנט", "משלוחים", a URL). ONLINE_STORES covers the ones that don't.
+_ONLINE_RE = re.compile(r"אינטרנט|משלוחים|אתר|online|https?:|www\.|\.co\b|\.org\b", re.I)
+
+
+def is_online(row) -> bool:
+    key = (row.get("chain_id"), row.get("sub_chain_id") or "", row.get("store_code"))
+    if key in ONLINE_STORES:
+        return True
+    if row.get("city"):
+        return False
+    return bool(_ONLINE_RE.search(f"{row.get('store_name') or ''} {row.get('address') or ''}"))
 
 
 def get_store(db: Session, store_id: int) -> dict | None:
