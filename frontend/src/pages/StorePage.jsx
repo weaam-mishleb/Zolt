@@ -208,6 +208,13 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
       <div className="relative">
         <Search size={20} aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 my-auto text-mute" />
         <input
+          type="search"
+          name="store-search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          data-1p-ignore
+          data-lpignore="true"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="מה מחפשים בסניף?"

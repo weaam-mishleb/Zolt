@@ -59,6 +59,11 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '×
         className="pointer-events-none absolute inset-y-0 right-3 my-auto text-mute"
       />
       <input
+        name="city-search"
+        autoCorrect="off"
+        spellCheck={false}
+        data-1p-ignore
+        data-lpignore="true"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)

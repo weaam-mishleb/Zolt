@@ -95,6 +95,13 @@ export default function ChainPage({ chainId, navigate }) {
             <div className="relative mt-3">
               <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3.5 my-auto text-mute" />
               <input
+                type="search"
+                name="city-search"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                data-1p-ignore
+                data-lpignore="true"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="חיפוש עיר"

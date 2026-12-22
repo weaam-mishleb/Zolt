@@ -71,6 +71,13 @@ export default function SearchBar({ onAdd, onScanClick }) {
           className="pointer-events-none absolute inset-y-0 right-4 my-auto text-mute"
         />
         <input
+          type="search"
+          name="product-search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          data-1p-ignore
+          data-lpignore="true"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => (results.length || error) && setOpen(true)}

@@ -185,3 +185,20 @@ body {
   scroll-snap-align: end;             /* RTL: columns settle against the pin */
   scroll-snap-stop: normal;
 }
+
+/* Search fields are type="search" with a name containing "search": that is
+   what tells Safari they are not a contact field, so it stops offering its
+   contacts AutoFill button inside them (it ignores autocomplete="off"). The
+   type brings WebKit's own clear button and magnifier, which these fields
+   already draw themselves. */
+input[type='search']::-webkit-search-decoration,
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-results-button,
+input[type='search']::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type='search'] {
+  -webkit-appearance: none;
+  appearance: none;
+}

@@ -15,7 +15,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![TiDB](https://img.shields.io/badge/TiDB_Cloud-MySQL_compatible-E30C34?logo=tidb&logoColor=white)](https://www.pingcap.com/tidb-cloud/)
 [![CI](https://github.com/weaam-mishleb/Zolt/actions/workflows/tests.yml/badge.svg)](https://github.com/weaam-mishleb/Zolt/actions/workflows/tests.yml)
-[![Tests](https://img.shields.io/badge/unit%20tests-663%20passing-3FB950)](#-testing)
+[![Tests](https://img.shields.io/badge/unit%20tests-674%20passing-3FB950)](#-testing)
 [![Test Plan](https://img.shields.io/badge/test%20plan-10%2F10-3FB950)](#-testing)
 
 A full-stack, **RTL Hebrew** web app that prices a shopping basket across
@@ -33,6 +33,9 @@ sourced from the price files Israeli retailers must publish under the Food Act.
 | ![The cheapest basket in Tel Aviv](docs/screenshots/results.jpg) | ![Branch ranking with chain logos](docs/screenshots/ranking.jpg) |
 | **Cheaper equivalents, one tap to swap** | **Every product, every branch** |
 | ![Cheaper substitutes](docs/screenshots/substitutes.jpg) | ![Per-product price matrix](docs/screenshots/matrix.jpg) |
+
+| **Every chain, then city, then branch** | **One branch: its prices, your basket's total** |
+| ![All chains](docs/screenshots/chains.jpg) | ![A branch page with the basket priced there](docs/screenshots/store.jpg) |
 
 <p align="center">
   <img src="docs/screenshots/mobile.jpg" alt="Zolt on a phone: the result tag, the ranking and the fixed basket bar" width="320"><br>
@@ -53,13 +56,20 @@ sourced from the price files Israeli retailers must publish under the Food Act.
    - **cheaper equivalents**: for each item, a product that costs at least 15% less per liter, kg or unit
      *in the winning branch*, with a one-tap swap that keeps the quantity and re-runs the comparison;
    - **a per-product matrix** across the cheapest branches, and the itemised receipt at the winner.
-4. **Save it.** Sign in (email, Google or Apple) to save and reload baskets.
+4. **Or start from your own branch.** Pick a chain from the list of all 29, then the city, then the
+   branch (a city with one branch goes straight to it). The branch page searches **only what that
+   branch sells, at its prices**, and totals the basket there line by line, marking anything it
+   does not stock. It is the same basket and the same pricing as the comparison, so both always
+   agree, and one tap compares it across the branch's city. Every branch has its own address
+   (`/store/827`) to bookmark or share.
+5. **Save it.** Sign in (email, Google or Apple) to save and reload baskets.
 
 **New since the first version**
 - 30 chains instead of 3, with real chain logos (and a designed wordmark where a chain has none).
 - **Price history**: every night the ETL records each product's min/max price per chain, *only when it changes*,
   laying the ground for a "was this sale really a sale?" check.
 - **Cheaper substitutes** (`POST /basket/substitutes`).
+- **Browse by chain**: all chains, city, branch, then search and price the basket at that branch.
 - A redesign around the Israeli **shelf price tag**: royal blue and tag yellow, a fixed basket bar on mobile,
   branch names cleaned up to how shoppers say them ("אריאל א'", not "אריאל א' - סופר ספיר* ת.").
 - A loading state shaped like the result, which explains a cold server instead of showing an empty box.
@@ -126,7 +136,16 @@ A same-day rerun overwrites rather than duplicates. History is per chain, not pe
 stays small (a few hundred thousand rows a year instead of billions) and a failure there is a
 warning, never a failed price load.
 
-### 8. **Cheaper substitutes** that really are the same thing
+### 8. One pricing engine for the city and for a single branch
+The branch page does not have a second, simpler price lookup. `POST /basket/store` runs the same
+`compare_basket` as the city comparison: exact product, then same name under another barcode,
+then strict brand-and-size fuzzy matching, then promotions. A `store_id` narrows the price query
+from `s.city = :city` to `s.id = :sid`. In-branch search starts from that branch's own price rows
+(`idx_price_store`), so it can never offer something the branch does not sell, and it needs no
+`FULLTEXT`. Chain ids that share a name (one retailer publishing under two ids) are merged into
+one entry in the chain list.
+
+### 9. **Cheaper substitutes** that really are the same thing
 [`services/substitutes.py`](backend/app/services/substitutes.py) normalises the messy `unit_qty`
 field (גרם/גרמים/קילוגרם, מ"ל/ליטר, יחידות) into one family per product, takes candidates that share
 the item's first meaningful words (`משקה סויה…`), keeps only those within 0.5×–2× of the original
@@ -214,6 +233,10 @@ SPA config, a `python -m scripts.init_db` schema helper, and a step-by-step chec
 | `GET /products/search?q=&limit=` | Product search / autocomplete (FULLTEXT + LIKE fallback) |
 | `GET /stores?city=&chain=` | List branches, filterable by city / chain |
 | `GET /stores/cities` | Distinct cities (for the combobox) |
+| `GET /stores/chains` | Every chain with live branches, with branch and city counts |
+| `GET /stores/chains/{chain_id}/branches` | A chain's live branches, by city |
+| `GET /stores/{id}` · `GET /stores/{id}/products?q=` | One branch, and search over what it sells with its prices |
+| `POST /basket/store` | The basket priced at one branch: per-line prices, missing items, promotions, total |
 | `POST /basket/compare` | Compare a basket → ranked branches, winner, missing items, **applied promotions** |
 | `POST /basket/summary` | Basket summary: estimated national-average cost (FR-3.6) |
 | `POST /basket/substitutes` | Cheaper equivalents per item, per liter / kg / unit, optionally priced at one branch (`store_id`) |
@@ -245,11 +268,11 @@ Live dataset (Dec 2026): **8.8M prices · 239K products · 2,388 branches in 263
 ## 🧪 Testing
 
 ```bash
-make test                          # 663 backend unit tests
+make test                          # 674 backend unit tests
 python -m scripts.run_test_plan    # the 10 documented Test-Plan cases (TC-1...TC-10)
 ```
 
-- **663** unit tests (comparison ranking, promotion rule engine, promo-format adapters, twin-store dedup, fuzzy tokenization, money rounding, city normalization, price history, substitutes, auth and saved carts, API validation).
+- **674** unit tests (comparison ranking, promotion rule engine, promo-format adapters, twin-store dedup, fuzzy tokenization, money rounding, city normalization, price history, substitutes, browse by chain, auth and saved carts, API validation).
 - **CI gate** — [`tests.yml`](.github/workflows/tests.yml) runs ruff + the unit suite +
   the frontend build on every push/PR to `main`, so a broken commit is caught before
   Render/Vercel auto-deploy it.
@@ -270,7 +293,7 @@ Zolt/
 ├── backend/app/                # FastAPI: routers, services (comparison, promotions, substitutes), auth
 ├── etl/                        # csv-streaming ETL, city normalization, price history, promotions
 ├── .github/workflows/          # tests, nightly ETL matrix, automatic retry
-├── frontend/src/               # React app: PriceTag, StoreRanking, Substitutes, ComparisonTable, MobileBasketBar
+├── frontend/src/               # React app: PriceTag, StoreRanking, Substitutes, ComparisonTable, pages/ (chains, branch)
 ├── frontend/public/chains/     # chain logos
 ├── scripts/                    # debug + Test-Plan runner
 ├── docs/screenshots/           # README images
