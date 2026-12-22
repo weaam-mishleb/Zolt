@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .store_filters import LIVE_STORES_JOIN, LIVE_STORES_WHERE
 
 from . import fulltext
-from .cache import search_cache
+from .cache import TTLCache, search_cache
 
 # Characters that carry special meaning in MySQL FULLTEXT BOOLEAN MODE.
 _BOOLEAN_OPERATORS = re.compile(r'[+\-><()~*"@]')
@@ -178,8 +178,14 @@ def list_stores(
     return [dict(r) for r in db.execute(sql, params).mappings().all()]
 
 
+_cities_cache = TTLCache(maxsize=1, ttl=600)
+
+
 def list_cities(db: Session) -> list[str]:
     """Distinct, non-empty city names — used to populate the city filter."""
+    cities = _cities_cache.get("all")
+    if cities is not None:
+        return list(cities)
     # Only cities with a branch the comparison would actually show: a city whose
     # sole branch is a Be Pharm, or a retired duplicate, would offer a choice
     # that always comes back empty.
@@ -192,4 +198,7 @@ def list_cities(db: Session) -> list[str]:
         ORDER BY s.city
         """
     )
-    return [row[0] for row in db.execute(sql).all()]
+    cities = [row[0] for row in db.execute(sql).all()]
+    if cities:      # an empty list is a database mid-load; do not keep it
+        _cities_cache.set("all", cities)
+    return list(cities)

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import bindparam, text
@@ -38,6 +38,18 @@ _SELECT_CANONICAL = text(
 
 _canonical_cache = TTLCache(maxsize=4_000, ttl=3_600)      # changes with the nightly load
 
+# (query, branches, canonical id) → promotion rows. The rows are kept, never the
+# answer: whether an offer is running is decided on every request (`_running`),
+# so one that starts or ends meanwhile does so on time.
+_ROWS_TTL_S = 600
+_rows_cache = TTLCache(maxsize=6_000, ttl=_ROWS_TTL_S)
+
+
+def clear_caches() -> None:
+    _canonical_cache.clear()
+    _rows_cache.clear()
+
+
 # The largest bundle a real shop runs. Legitimate multi-buys are 2, 3, 4, 6, 12 —
 # a case of 24 is already unusual — so 50 is generous and still rejects the
 # garbage by three orders of magnitude.
@@ -53,7 +65,7 @@ _SELECT_ACTIVE = text(
     JOIN promotion_items pi ON pi.promotion_id = p.id
     WHERE p.store_id IN :stores
       AND pi.canonical_id IN :canon
-      AND (p.starts_at IS NULL OR p.starts_at <= :now)
+      AND (p.starts_at IS NULL OR p.starts_at <= :until)
       AND (p.ends_at   IS NULL OR p.ends_at   >= :now)
       -- The comparison has no club/coupon identity. Applying a restricted
       -- price as though every shopper receives it is worse than omitting it.
@@ -91,7 +103,7 @@ _SELECT_LISTED = text(
     JOIN promotion_items pi ON pi.promotion_id = p.id
     WHERE p.store_id IN :stores
       AND pi.canonical_id IN :canon
-      AND (p.starts_at IS NULL OR p.starts_at <= :now)
+      AND (p.starts_at IS NULL OR p.starts_at <= :until)
       AND (p.ends_at   IS NULL OR p.ends_at   >= :now)
     """
 ).bindparams(bindparam("stores", expanding=True), bindparam("canon", expanding=True))
@@ -195,6 +207,40 @@ def canonical_ids_for(db: Session, product_ids: list[int]) -> dict[int, int]:
     return found
 
 
+def _rows(
+    db: Session, kind: str, branch_ids: tuple[int, ...], canonical_ids: list[int], now: datetime
+) -> list[dict]:
+    """Rows of the `kind` query that are running now, oldest promotion first."""
+    found = {cid: _rows_cache.get((kind, branch_ids, cid)) for cid in canonical_ids}
+    missing = [cid for cid, rows in found.items() if rows is None]
+    if missing:
+        params = {
+            "stores": branch_ids,
+            "canon": missing,
+            "now": now,
+            # Offers that start while the rows are still kept are read too.
+            "until": now + timedelta(seconds=_ROWS_TTL_S),
+        }
+        if kind == "active":
+            params["max_min_qty"] = MAX_PLAUSIBLE_MIN_QTY
+        statement = _SELECT_ACTIVE if kind == "active" else _SELECT_LISTED
+        fetched: dict[int, list[dict]] = {cid: [] for cid in missing}
+        for r in db.execute(statement, params).mappings().all():
+            fetched[r["canonical_id"]].append(dict(r))
+        for cid, rows in fetched.items():
+            _rows_cache.set((kind, branch_ids, cid), rows)
+        found.update(fetched)
+    return sorted(
+        (r for rows in found.values() for r in rows if _running(r, now)),
+        key=lambda r: r["id"],
+    )
+
+
+def _running(row: dict, now: datetime) -> bool:
+    starts, ends = row["starts_at"], row["ends_at"]
+    return (starts is None or starts <= now) and (ends is None or ends >= now)
+
+
 def load_active_promotions(
     db: Session, store_ids: list[int], canonical_ids: list[int], now: datetime
 ) -> dict[int, list[Promotion]]:
@@ -202,15 +248,7 @@ def load_active_promotions(
     if not store_ids or not canonical_ids:
         return {}
 
-    rows = db.execute(
-        _SELECT_ACTIVE,
-        {
-            "stores": store_ids,
-            "canon": canonical_ids,
-            "now": now,
-            "max_min_qty": MAX_PLAUSIBLE_MIN_QTY,
-        },
-    ).mappings().all()
+    rows = _rows(db, "active", tuple(store_ids), canonical_ids, now)
 
     # Dropped here — the single point where promotions enter the pricing path —
     # so no downstream caller can reintroduce one by accident.
@@ -594,22 +632,19 @@ def _cheaper_than_shelf(promo: Promotion, shelf: Decimal) -> bool:
     return True
 
 
-def _list_promotions(db: Session, stores: list[dict], canon_of: dict[int, int], now) -> None:
+def _list_promotions(
+    db: Session, stores: list[dict], branch_ids: list[int], canon_of: dict[int, int], now
+) -> None:
     """Fill `promotions` for the branches on screen. Its own query and its own
     failure: losing the list must not lose the prices."""
     try:
-        rows = db.execute(
-            _SELECT_LISTED,
-            {
-                "stores": [s["store_id"] for s in stores],
-                "canon": sorted(set(canon_of.values())),
-                "now": now,
-            },
-        ).mappings().all()
+        rows = _rows(db, "listed", tuple(branch_ids), sorted(set(canon_of.values())), now)
     except SQLAlchemyError:
         log.warning("promotion list unavailable", exc_info=True)
         db.rollback()
         return
+    shown = {s["store_id"] for s in stores}
+    rows = [r for r in rows if r["store_id"] in shown]
     restriction_of = {r["id"]: _restriction(r["club_id"], r["description"]) for r in rows}
     folded = _fold(rows)
     for store in stores:
@@ -648,7 +683,12 @@ def _rerank(result: dict, limit: int | None) -> None:
 
 
 def apply_promotions(
-    db: Session, result: dict, *, now: datetime | None = None, limit: int | None = 10
+    db: Session,
+    result: dict,
+    *,
+    now: datetime | None = None,
+    limit: int | None = 10,
+    branch_ids: list[int] | None = None,
 ) -> dict:
     """Layer promotions onto a comparison result and re-rank by final price.
 
@@ -656,9 +696,14 @@ def apply_promotions(
     active, the comparison is returned exactly as it came in. A missing
     promotion must degrade to the old (correct) base-price behaviour rather
     than fail the request.
+
+    `branch_ids` is every branch in the area. Which of them sell something from
+    the basket differs per basket, so asking for all of them is what lets the
+    next basket in the same city reuse the promotions read for this one.
     """
     now = now or datetime.now()
     stores = result.get("stores") or []
+    branch_ids = branch_ids or [s["store_id"] for s in stores]
     product_ids = result.get("requested_product_ids") or []
     result.setdefault("promotions_applied", False)
     _ensure_promo_fields(stores)           # uniform shape on every code path
@@ -679,7 +724,7 @@ def apply_promotions(
 
         promos_by_store = load_active_promotions(
             db,
-            [s["store_id"] for s in stores],
+            branch_ids,
             sorted(set(canon_of.values())),
             now,
         )
@@ -702,5 +747,5 @@ def apply_promotions(
 
     _rerank(result, limit)
     result["promotions_applied"] = any(s.get("total_savings", 0) > 0 for s in stores)
-    _list_promotions(db, result["stores"], canon_of, now)
+    _list_promotions(db, result["stores"], branch_ids, canon_of, now)
     return result

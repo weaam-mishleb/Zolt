@@ -51,7 +51,7 @@ _MATCH_CAP = 80
 # not kept, since they start and end during the day.
 _product_cache = TTLCache(maxsize=3_000, ttl=6 * 3_600)  # id → (its row, its matches)
 _branch_cache = TTLCache(maxsize=300, ttl=600)         # city or branch → branches
-_price_cache = TTLCache(maxsize=1_000, ttl=600)        # (city or branch, id) → prices
+_price_cache = TTLCache(maxsize=3_000, ttl=600)        # (city or branch, id) → prices
 _coverage_cache = TTLCache(maxsize=4_000, ttl=600)     # id → chain, sum, count
 
 
@@ -430,6 +430,9 @@ def build_comparison(
         if price is not None and (acc["prices"].get(pid) is None or price < acc["prices"][pid]):
             acc["prices"][pid] = price
 
+    # Most branches of a chain charge the same, so a line is worked out once per
+    # (product, price) and copied for each branch that charges it.
+    lines: dict[tuple[int, Decimal], tuple[Decimal, dict]] = {}
     result_stores: list[dict] = []
     for acc in stores.values():
         items_out = []
@@ -450,17 +453,21 @@ def build_comparison(
                     }
                 )
             else:
-                line = price * qty
-                total += line
-                items_out.append(
-                    {
-                        "product_id": pid,
-                        "quantity": float(qty),
-                        "unit_price": _money(price),
-                        "line_total": _money(line),
-                        "found": True,
-                    }
-                )
+                known = lines.get((pid, price))
+                if known is None:
+                    line = price * qty
+                    known = lines[pid, price] = (
+                        line,
+                        {
+                            "product_id": pid,
+                            "quantity": float(qty),
+                            "unit_price": _money(price),
+                            "line_total": _money(line),
+                            "found": True,
+                        },
+                    )
+                total += known[0]
+                items_out.append(dict(known[1]))
         result_stores.append(
             {
                 "store_id": acc["store_id"],
@@ -715,4 +722,4 @@ def compare_basket(db: Session, city: str, items: list, *, store_id: int | None 
 
     from .promotions import apply_promotions   # local import avoids a cycle
 
-    return apply_promotions(db, result, limit=10)
+    return apply_promotions(db, result, limit=10, branch_ids=list(branches))

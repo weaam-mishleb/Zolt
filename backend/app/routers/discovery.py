@@ -1,13 +1,20 @@
 """Discovery carousels for the landing page."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..services import categories
+from ..services.cache import TTLCache
 
 router = APIRouter(prefix="/discovery", tags=["discovery"])
+
+# Every visitor gets the same shelves, so the encoded reply is kept too: turning
+# a hundred products into JSON was most of what a home page visit cost.
+_reply_cache = TTLCache(maxsize=50, ttl=60)
 
 
 @router.get("", summary="Product carousels grouped into the eight macro-categories")
@@ -24,7 +31,16 @@ def get_discovery(
     A category with nothing in it is omitted, not returned empty: an empty shelf on
     a landing page reads as a loading failure.
     """
-    return {"categories": categories.discovery(db, per_category=per_category)}
+    body = _reply_cache.get(per_category)
+    if body is None:
+        shelves = categories.discovery(db, per_category=per_category)
+        body = JSONResponse(jsonable_encoder({"categories": shelves})).body
+        if not shelves:          # the catalogue is mid-load; nobody should keep this
+            return Response(body, media_type="application/json")
+        _reply_cache.set(per_category, body)
+    return Response(
+        body, media_type="application/json", headers={"Cache-Control": "public, max-age=300"}
+    )
 
 
 @router.get("/{slug}", summary="One category, expanded")

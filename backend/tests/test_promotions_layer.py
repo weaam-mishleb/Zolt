@@ -6,10 +6,13 @@ them, and the ranking has to reflect that.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy.exc import OperationalError
 
+from backend.app.services import promotions as promotions_module
 from backend.app.services.promo_engine import Promotion
 from backend.app.services.promotions import (
     _SELECT_ACTIVE,
@@ -17,6 +20,13 @@ from backend.app.services.promotions import (
     _rerank,
     apply_promotions,
 )
+
+
+@pytest.fixture(autouse=True)
+def _nothing_remembered():
+    promotions_module.clear_caches()
+    yield
+    promotions_module.clear_caches()
 
 
 def store(sid, total, *, complete=True, missing=0, chain="שופרסל"):
@@ -580,3 +590,64 @@ def test_restriction_labels(club, text_, expected):
     from backend.app.services.promotions import _restriction
 
     assert _restriction(club, text_) == expected
+
+
+# ── keeping promotion rows between comparisons ───────────────────
+NOON = datetime(2026, 1, 5, 12, 0)
+
+
+class _PromoDB:
+    """Answers both promotion queries with the same rows, and counts them."""
+
+    def __init__(self, *rows):
+        self.rows, self.asked = rows, []
+
+    def execute(self, _stmt, params):
+        self.asked.append(params)
+        return self
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        wanted = self.asked[-1]["canon"]
+        return [r for r in self.rows if r["canonical_id"] in wanted]
+
+
+def promo_row(pid, cid, *, store_id=1, starts=None, ends=None):
+    return {
+        "id": pid, "store_id": store_id, "canonical_id": cid, "is_gift": False,
+        "reward_kind": "FIXED_PRICE", "min_qty": Decimal(1), "max_qty": None,
+        "discounted_price": Decimal("5"), "discount_rate": None, "discount_amount": None,
+        "min_basket_amount": None, "allow_stacking": False, "description": "ב-5",
+        "club_id": None, "starts_at": starts, "ends_at": ends,
+    }
+
+
+def test_kept_promotions_still_start_and_end_on_time():
+    db = _PromoDB(
+        promo_row(1, 7, ends=NOON + timedelta(minutes=2)),
+        promo_row(2, 7, starts=NOON + timedelta(minutes=4)),
+    )
+
+    def running(minutes):
+        at = NOON + timedelta(minutes=minutes)
+        found = promotions_module.load_active_promotions(db, [1], [7], at)
+        return [p.id for p in found.get(1, [])]
+
+    assert running(0) == [1]
+    assert running(3) == []
+    assert running(5) == [2]
+    assert len(db.asked) == 1
+    # The one read had to look ahead far enough to see the second offer.
+    assert db.asked[0]["until"] >= NOON + timedelta(minutes=5)
+
+
+def test_only_products_not_seen_before_are_read_and_offers_still_span_products():
+    db = _PromoDB(promo_row(1, 7), promo_row(1, 8))
+    promotions_module.load_active_promotions(db, [1, 2], [7], NOON)
+    both = promotions_module.load_active_promotions(db, [1, 2], [7, 8], NOON)
+    assert [p["canon"] for p in db.asked] == [[7], [8]]
+    assert [p.canonical_ids for p in both[1]] == [frozenset({7, 8})]
+    promotions_module.load_active_promotions(db, [3], [7], NOON)      # another area
+    assert len(db.asked) == 3

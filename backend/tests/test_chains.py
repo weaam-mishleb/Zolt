@@ -156,7 +156,7 @@ def _nothing_remembered():
 
 def test_compare_basket_with_store_id_filters_to_that_branch(monkeypatch):
     from backend.app.services import promotions
-    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
+    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, **_: result)
     monkeypatch.setattr(comparison, "_same_name_ids", lambda db, ids: {i: [] for i in ids})
     monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, names: {i: [] for i in names})
     db = _FakeDB()
@@ -169,7 +169,7 @@ def test_compare_basket_with_store_id_filters_to_that_branch(monkeypatch):
 
 def test_compare_basket_without_store_id_still_filters_by_city(monkeypatch):
     from backend.app.services import promotions
-    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
+    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, **_: result)
     monkeypatch.setattr(comparison, "_same_name_ids", lambda db, ids: {i: [] for i in ids})
     monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, names: {i: [] for i in names})
     db = _FakeDB()
@@ -180,7 +180,7 @@ def test_compare_basket_without_store_id_still_filters_by_city(monkeypatch):
 
 def test_a_second_comparison_reads_neither_products_nor_prices_again(monkeypatch):
     from backend.app.services import promotions
-    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
+    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, **_: result)
     monkeypatch.setattr(comparison, "_same_name_ids", lambda db, ids: {i: [] for i in ids})
     monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, names: {i: [] for i in names})
     basket = [SimpleNamespace(product_id=1, quantity=1)]
