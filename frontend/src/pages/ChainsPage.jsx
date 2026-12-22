@@ -23,7 +23,7 @@ export default function ChainsPage({ navigate }) {
   return (
     <div className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-8">
       <h1 className="text-[2.25rem] font-light leading-[1.1] tracking-[-0.02em] sm:text-[3rem]">באיזו רשת אתם קונים?</h1>
-      <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-3 max-w-[52ch] text-[0.9375rem] leading-relaxed text-ink-soft">
         בוחרים רשת, עיר וסניף, ורואים כמה עולה הסל שלכם בסניף הזה בדיוק.
       </p>
 

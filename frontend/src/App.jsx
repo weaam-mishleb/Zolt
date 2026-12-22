@@ -23,6 +23,9 @@ import { useMediaQuery } from './hooks/useMediaQuery.js'
 import { basketSummary, compareBasket, deleteAccount, getCities, lookupBarcode, saveCart } from './api'
 import { gtinCandidates, isValidGtin } from './lib/gtin'
 import { useAuth } from './hooks/useAuth'
+import CookieBanner from './components/CookieBanner.jsx'
+import { readConsent, saveConsent } from './lib/cookieConsent'
+import { scrollBehavior } from './lib/a11y'
 
 // The scanner pulls in ~1MB of decoder WASM. Nobody who never taps "scan"
 // should pay for it, so the whole subtree loads on first open.
@@ -98,6 +101,15 @@ export default function App() {
     comparison?.stores?.find((s) => s.store_id === comparison.winner_store_id) ?? null
 
   const { ask, dialog: askDialog } = useAsk()
+
+  // The banner shows until it is answered, and again when asked for in the footer.
+  const [consent, setConsent] = useState(readConsent)
+  const [consentAgain, setConsentAgain] = useState(false)
+  function chooseConsent(choice) {
+    saveConsent(choice)
+    setConsent(choice)
+    setConsentAgain(false)
+  }
 
   function addProduct(product) {
     if (basket.length >= 50 && !basket.some((it) => it.product.id === product.id)) {
@@ -334,7 +346,7 @@ export default function App() {
     // On a phone the results are below the shelves the shopper was browsing;
     // take them there rather than leave a spinner off-screen.
     if (!isLg) {
-      requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+      requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }))
     }
     setComparing(true)
     setCompareError('')
@@ -370,6 +382,10 @@ export default function App() {
       >
         דילוג לתוכן
       </a>
+
+      {(!consent || consentAgain) && (
+        <CookieBanner focus={consentAgain} onChoose={chooseConsent} navigate={navigate} />
+      )}
 
       <Header
         navigate={navigate}
@@ -417,7 +433,7 @@ export default function App() {
           <h1 className="text-[2.5rem] font-light leading-[1.1] tracking-[-0.02em] sm:text-[3.5rem]">
             כמה עולה הסל שלכם?
           </h1>
-          <p className="mb-5 mt-3 max-w-[46ch] text-[15px] leading-relaxed text-ink-soft">
+          <p className="mb-5 mt-3 max-w-[46ch] text-[0.9375rem] leading-relaxed text-ink-soft">
             מוסיפים מוצרים, בוחרים עיר, ורואים באיזה סניף הסל הכי זול ובכמה.
           </p>
 
@@ -532,6 +548,13 @@ export default function App() {
               {title}
             </a>
           ))}
+          <button
+            type="button"
+            onClick={() => setConsentAgain(true)}
+            className="px-2 py-1.5 font-medium text-ink-soft underline underline-offset-2 transition-colors hover:text-ink"
+          >
+            הגדרות עוגיות
+          </button>
         </nav>
       </footer>
 
@@ -586,6 +609,8 @@ export default function App() {
         onSignIn={auth.signIn}
         onSignUp={auth.signUp}
         onProviderSignIn={auth.signInWithProvider}
+        cookiesAllowed={consent === 'all'}
+        onAllowCookies={() => chooseConsent('all')}
       />
 
       {askDialog}

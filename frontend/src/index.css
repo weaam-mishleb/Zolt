@@ -202,3 +202,48 @@ input[type='search'] {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* ── Accessibility menu ─────────────────────────────────────────────────────
+   Switched on by marks on <html> (lib/a11y.js). Text size is not here: it is
+   the root font size, and every size in the app is in rem. */
+html[data-a11y~="contrast"] {
+  --color-ink: #000000;
+  --color-ink-soft: #000000;
+  --color-mute: #1f1f1f;
+  --color-page: #ffffff;
+  --color-line: #000000;
+  --color-wash: #e6e6e6;
+  --color-save: #00522f;
+  --color-save-soft: #ffffff;
+  --color-alert: #9b0016;
+  --color-alert-soft: #ffffff;
+}
+html[data-a11y~="links"] a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+html[data-a11y~="font"] {
+  --font-sans: Arial, "Noto Sans Hebrew", sans-serif;
+  --font-display: var(--font-sans);
+  --font-price: var(--font-sans);
+}
+html[data-a11y~="font"] .font-light {
+  font-weight: 400;
+}
+html[data-a11y~="spacing"] body {
+  letter-spacing: 0.06em;
+  word-spacing: 0.16em;
+}
+html[data-a11y~="spacing"] :is(p, li) {
+  line-height: 1.9;
+}
+html[data-a11y~="still"] *,
+html[data-a11y~="still"] *::before,
+html[data-a11y~="still"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-a11y~="still"] .scan-sweep {
+  top: 50%;
+}

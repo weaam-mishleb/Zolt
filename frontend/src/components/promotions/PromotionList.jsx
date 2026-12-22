@@ -32,7 +32,7 @@ export default function PromotionList({ item, align = 'center' }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-0.5 rounded-[var(--radius-tag)] px-1.5 py-1 text-[11px] font-semibold text-ink-soft underline decoration-line underline-offset-2 hover:text-ink"
+        className="inline-flex items-center gap-0.5 rounded-[var(--radius-tag)] px-1.5 py-1 text-[0.6875rem] font-semibold text-ink-soft underline decoration-line underline-offset-2 hover:text-ink"
       >
         {label}
         <ChevronDown
@@ -50,7 +50,7 @@ export default function PromotionList({ item, align = 'center' }) {
               p.min_basket_amount > 0 && `בקנייה מעל ₪${Number(p.min_basket_amount)}`,
             ].filter(Boolean)
             return (
-              <li key={p.id} className="border-r-2 border-tag-deep pr-2 text-[11px] leading-snug">
+              <li key={p.id} className="border-r-2 border-tag-deep pr-2 text-[0.6875rem] leading-snug">
                 <span className="block font-semibold text-ink">{main}</span>
                 {conditions.length > 0 && (
                   <span className="block font-medium text-ink-soft">{conditions.join(', ')}</span>

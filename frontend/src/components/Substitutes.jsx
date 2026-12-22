@@ -39,7 +39,7 @@ export default function Substitutes({ city, storeId = null, storeName = null, it
     <section aria-labelledby="subs-title" className="rounded-[var(--radius-card)] border border-line bg-white">
       <header className="border-b border-line px-4 py-3 sm:px-5">
         <h3 id="subs-title" className="font-semibold">אותו דבר, בפחות כסף</h3>
-        <p className="mt-0.5 text-[13px] text-mute">
+        <p className="mt-0.5 text-[0.8125rem] text-mute">
           {storeName
             ? `מוצרים מקבילים שזולים יותר ב${storeName}, לפי מחיר לליטר, לק״ג או ליחידה`
             : `מוצרים מקבילים שזולים יותר ב${city}, לפי מחיר לליטר, לק״ג או ליחידה`}
@@ -51,11 +51,11 @@ export default function Substitutes({ city, storeId = null, storeName = null, it
           const to = r.substitute
           return (
             <li key={r.product_id} className="px-4 py-3 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[13px] text-mute">
+              <p className="flex items-center gap-1.5 text-[0.8125rem] text-mute">
                 <span>במקום</span>
                 <span className="truncate font-medium text-ink-soft">{from?.name ?? 'המוצר בסל'}</span>
                 {r.original_price != null && (
-                  <Price value={r.original_price} className="shrink-0 text-[13px]" agorotClassName="text-[0.75em]" />
+                  <Price value={r.original_price} className="shrink-0 text-[0.8125rem]" agorotClassName="text-[0.75em]" />
                 )}
               </p>
               <div className="mt-2 flex items-center gap-3">
@@ -70,8 +70,8 @@ export default function Substitutes({ city, storeId = null, storeName = null, it
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{to.name}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Price value={r.price} className="text-[15px] font-bold" agorotClassName="text-[0.65em]" />
-                    <span className="num rounded-[var(--radius-tag)] bg-tag px-1.5 py-0.5 text-[11px] font-semibold text-ink shadow-[inset_0_-1px_0_var(--color-tag-deep)]">
+                    <Price value={r.price} className="text-[0.9375rem] font-bold" agorotClassName="text-[0.65em]" />
+                    <span className="num rounded-[var(--radius-tag)] bg-tag px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink shadow-[inset_0_-1px_0_var(--color-tag-deep)]">
                       {Math.round(r.saving_pct)}% פחות {r.unit_label}
                     </span>
                   </p>

@@ -18,7 +18,7 @@ export default function CompareLoading({ city }) {
   return (
     <div className="mt-8 space-y-4" role="status" aria-live="polite">
       <div className="overflow-hidden rounded-[var(--radius-tag)] bg-tag-soft">
-        <p className="bg-ink px-4 py-1.5 text-[13px] font-semibold text-tag sm:px-5">
+        <p className="bg-ink px-4 py-1.5 text-[0.8125rem] font-semibold text-tag sm:px-5">
           משווים מחירים ב{city}…
         </p>
         <div className="flex items-end justify-between gap-6 px-4 pb-4 pt-4 sm:px-5">

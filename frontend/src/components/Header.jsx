@@ -1,4 +1,5 @@
 import { Store } from 'lucide-react'
+import AccessibilityMenu from './AccessibilityMenu.jsx'
 import ProfileMenu from './ProfileMenu.jsx'
 
 export default function Header({ navigate, onHome, route, auth, onSignInClick, onDeleteAccount, onLoadCart, ask, cartsReloadKey }) {
@@ -9,7 +10,8 @@ export default function Header({ navigate, onHome, route, auth, onSignInClick, o
   }
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-page/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2">
+      {/* Wraps when the text is enlarged on a phone. */}
+      <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2">
         <a
           href="/"
           onClick={(e) => {
@@ -20,7 +22,7 @@ export default function Header({ navigate, onHome, route, auth, onSignInClick, o
           aria-label="Zolt, לדף הבית"
         >
           <span className="font-display text-[2.5rem] font-bold leading-none tracking-tight text-ink">Zolt</span>
-          <span className="hidden text-[13px] text-mute sm:inline">כל רשתות השיווק, סניף מול סניף</span>
+          <span className="hidden text-[0.8125rem] text-mute sm:inline">כל רשתות השיווק, סניף מול סניף</span>
         </a>
         {/* The three chain pills are gone. They were hardcoded when the
             database held exactly those three; naming any subset now understates
@@ -35,6 +37,7 @@ export default function Header({ navigate, onHome, route, auth, onSignInClick, o
             <Store size={17} aria-hidden="true" />
             רשתות
           </a>
+          <AccessibilityMenu navigate={navigate} />
           {/* Hidden entirely while the stored token is being resolved, rather
               than showing "התחברות" and swapping it for an avatar a moment
               later — a sign-in button that appears for a returning user and

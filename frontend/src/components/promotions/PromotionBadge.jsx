@@ -52,7 +52,7 @@ export function promoLabel(promo) {
 export default function PromotionBadge({ promo, size = 'sm', showIcon = true }) {
   if (!promo) return null
   const kind = KINDS[promo.reward_kind] || KINDS.UNKNOWN
-  const sizing = size === 'xs' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-xs'
+  const sizing = size === 'xs' ? 'px-1.5 py-0.5 text-[0.625rem]' : 'px-2 py-0.5 text-xs'
 
   return (
     <span

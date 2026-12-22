@@ -53,7 +53,7 @@ export default function CategoryCarousel({ title, icon, products, onAdd, onShowM
           <span className="grid h-10 w-10 place-items-center rounded-full border border-line bg-white">
             <ChevronLeft size={18} aria-hidden="true" />
           </span>
-          <span className="text-[13px] font-medium">כל המחלקה</span>
+          <span className="text-[0.8125rem] font-medium">כל המחלקה</span>
         </button>
       </div>
     </section>

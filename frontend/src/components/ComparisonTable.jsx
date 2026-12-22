@@ -10,6 +10,7 @@ import Price, { ils } from './Price.jsx'
 import PriceTag from './PriceTag.jsx'
 import ChainLogo from './ChainLogo.jsx'
 import StoreRanking from './StoreRanking.jsx'
+import { scrollBehavior } from '../lib/a11y'
 
 
 // A product the feed shipped with no name falls back to its code. Internal
@@ -51,7 +52,7 @@ function QtyBadge({ qty }) {
   // joins it, space them with `gap`, never `ml-*`/`mr-*`: a physical margin
   // opens on the wrong side once the flow is RTL.
   return (
-    <span className="num inline-flex shrink-0 items-center justify-center self-start rounded-full bg-wash px-2 py-0.5 text-[11px] font-semibold leading-tight text-ink-soft">
+    <span className="num inline-flex shrink-0 items-center justify-center self-start rounded-full bg-wash px-2 py-0.5 text-[0.6875rem] font-semibold leading-tight text-ink-soft">
       <span className="sr-only">כמות </span>
       {qtyLabel(qty)}
     </span>
@@ -70,7 +71,7 @@ function UpsellTag({ promo }) {
   if (!label) return null
   const need = promo.units_needed
   return (
-    <span className="inline-flex items-center gap-1 rounded-[var(--radius-tag)] border border-dashed border-tag-deep bg-tag-soft px-2 py-1 text-[11px] font-semibold leading-none text-ink">
+    <span className="inline-flex items-center gap-1 rounded-[var(--radius-tag)] border border-dashed border-tag-deep bg-tag-soft px-2 py-1 text-[0.6875rem] font-semibold leading-none text-ink">
       <span>{label}</span>
       {need > 0 && (
         <span className="font-medium text-ink-soft">
@@ -96,7 +97,7 @@ function AlternativeNote({ promo }) {
   // shopper who knows the branch advertises "3 ב-17" needs to see we compared it
   // at every screen size, not just on a phone.
   return (
-    <span className="block whitespace-normal text-[10px] font-medium leading-tight text-mute">
+    <span className="block whitespace-normal text-[0.625rem] font-medium leading-tight text-mute">
       יש גם {label}, יקר יותר
     </span>
   )
@@ -119,7 +120,7 @@ function LinePrice({ it, align = 'center' }) {
       className={`flex flex-col leading-tight ${align === 'end' ? 'items-end' : 'items-center'}`}
     >
       <span className="flex items-baseline gap-1">
-        <s className="num text-[11px] text-mute decoration-alert/60">
+        <s className="num text-[0.6875rem] text-mute decoration-alert/60">
           <span className="sr-only">מחיר מקורי </span>
           {ils.format(it.original_line_total)}
         </s>
@@ -243,21 +244,21 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                       push into. */}
                   <div className="flex h-full flex-col items-center gap-1">
                     {isWinner && (
-                      <span className="rounded-[var(--radius-tag)] bg-ink px-2 py-0.5 text-[11px] font-semibold text-tag">
+                      <span className="rounded-[var(--radius-tag)] bg-ink px-2 py-0.5 text-[0.6875rem] font-semibold text-tag">
                         הכי זול
                       </span>
                     )}
                     {!s.is_complete && (
-                      <span className="rounded-[var(--radius-tag)] bg-alert px-2 py-0.5 text-[11px] font-semibold text-white">
+                      <span className="rounded-[var(--radius-tag)] bg-alert px-2 py-0.5 text-[0.6875rem] font-semibold text-white">
                         חסרים {s.missing_count}
                       </span>
                     )}
                     <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={28} />
                     <span className="font-semibold text-ink">{chainName(s.chain_id, s.chain_name)}</span>
                     <span className="text-xs text-ink-soft">{storeLabel(s)}</span>
-                    {s.address && <span className="text-[11px] text-mute">{s.address}</span>}
+                    {s.address && <span className="text-[0.6875rem] text-mute">{s.address}</span>}
                     {s.pct_above_cheapest > 0 && (
-                      <span className="text-[11px] font-semibold text-alert">
+                      <span className="text-[0.6875rem] font-semibold text-alert">
                         <span dir="ltr" className="num">+{s.pct_above_cheapest}%</span> מהזול
                       </span>
                     )}
@@ -280,7 +281,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                         column carrying a savings line underneath would push its
                         price up by exactly that line's height. Reserving the row
                         in every column is what makes the prices truly level. */}
-                    <span className="h-[15px] whitespace-nowrap text-[11px] font-semibold leading-[15px] text-save">
+                    <span className="h-[15px] whitespace-nowrap text-[0.6875rem] font-semibold leading-[15px] text-save">
                       {s.total_savings > 0 ? `חסכת ${ils.format(s.total_savings)}` : ''}
                     </span>
                   </div>
@@ -307,7 +308,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                     className="ring-1 ring-line"
                   />
                   <span className="flex min-w-0 flex-col gap-1">
-                    <span className="truncate text-[13px] font-semibold leading-tight text-ink">
+                    <span className="truncate text-[0.8125rem] font-semibold leading-tight text-ink">
                       {displayName(p)}
                     </span>
                     {/* The quantity sits on the SECOND line, not beside the
@@ -385,7 +386,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
               }`}
             >
               <span
-                className={`flex items-center gap-1 whitespace-nowrap text-[11px] font-medium ${
+                className={`flex items-center gap-1 whitespace-nowrap text-[0.6875rem] font-medium ${
                   active ? 'text-white/75' : 'text-mute'
                 }`}
               >
@@ -393,7 +394,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
                 <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={16} />
                 {chainName(s.chain_id, s.chain_name)}
               </span>
-              <Price value={s.total} className="text-[15px] font-bold" agorotClassName="text-[0.65em]" />
+              <Price value={s.total} className="text-[0.9375rem] font-bold" agorotClassName="text-[0.65em]" />
             </button>
           )
         })}
@@ -420,12 +421,12 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
               agorotClassName="text-[0.45em]"
             />
             {selected.total_savings > 0 && (
-              <div className="text-[11px] font-semibold text-save">
+              <div className="text-[0.6875rem] font-semibold text-save">
                 חסכת {ils.format(selected.total_savings)}
               </div>
             )}
             {selected.pct_above_cheapest > 0 && (
-              <div className="text-[11px] font-semibold text-alert">
+              <div className="text-[0.6875rem] font-semibold text-alert">
                 <span dir="ltr" className="num">+{selected.pct_above_cheapest}%</span> מהזול
               </div>
             )}
@@ -449,7 +450,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
               <div className="flex items-center gap-3">
                 <ProductImage barcode={p.barcode} name={p.name} size="sm" className="ring-1 ring-line" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate text-[13px] font-semibold leading-tight">{displayName(p)}</span>
+                  <span className="truncate text-[0.8125rem] font-semibold leading-tight">{displayName(p)}</span>
                   <QtyBadge qty={qtyOf[p.id]} />
                 </div>
                 <div className="num shrink-0 text-left text-sm font-semibold">
@@ -511,7 +512,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
     setPicked(storeId)
     setShowDetail(true)
     requestAnimationFrame(() =>
-      document.getElementById('comparison-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      document.getElementById('comparison-detail')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }),
     )
   }
 

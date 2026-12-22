@@ -118,7 +118,7 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
                 {store ? chainName(store.chain_id, store.chain_name) : ' '}
               </h1>
               {store && (
-                <p className="truncate text-[15px] text-ink-soft">
+                <p className="truncate text-[0.9375rem] text-ink-soft">
                   {storeLabel(store)}
                   {store.address ? `, ${store.address}` : ''}
                   {store.city && !storeLabel(store).includes(store.city) ? `, ${store.city}` : ''}
@@ -143,13 +143,13 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
           >
             <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-wash text-ink">
               <ShoppingBasket size={20} aria-hidden="true" />
-              <span className="num absolute -left-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold text-white">
+              <span className="num absolute -left-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[0.6875rem] font-semibold text-white">
                 {count}
               </span>
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold leading-tight">הסל בסניף הזה</span>
-              <span className="block truncate text-[13px] text-ink-soft">
+              <span className="block truncate text-[0.8125rem] text-ink-soft">
                 {priced?.missing_count ? `${priced.missing_count} מוצרים לא נמכרים כאן` : 'הקישו לפירוט'}
               </span>
             </span>
@@ -372,12 +372,12 @@ function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec,
               )}
             </div>
             {savings > 0.005 && !pricing && (
-              <p className="text-[13px] font-semibold text-save">כולל {ils.format(savings)} הנחת מבצעים</p>
+              <p className="text-[0.8125rem] font-semibold text-save">כולל {ils.format(savings)} הנחת מבצעים</p>
             )}
           </div>
 
           {missing.size > 0 && !pricing && (
-            <p className="mt-2 text-[13px] text-alert">
+            <p className="mt-2 text-[0.8125rem] text-alert">
               {missing.size === 1 ? 'מוצר אחד בסל לא נמכר בסניף הזה.' : `${missing.size} מוצרים בסל לא נמכרים בסניף הזה.`}
             </p>
           )}

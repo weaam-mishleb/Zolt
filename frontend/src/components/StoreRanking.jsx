@@ -48,7 +48,7 @@ export default function StoreRanking({ stores, winnerStoreId, onSelect }) {
                 <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={32} className="mt-0.5" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold leading-tight">{chainName(s.chain_id, s.chain_name)}</span>
-                  <span className="block truncate text-[13px] text-mute">
+                  <span className="block truncate text-[0.8125rem] text-mute">
                     {storeLabel(s)}
                     {s.address ? `, ${s.address}` : ''}
                   </span>

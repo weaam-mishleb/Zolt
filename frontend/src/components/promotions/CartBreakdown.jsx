@@ -73,7 +73,7 @@ export function CartLineRow({ item }) {
           )}
         </div>
         {item.applied_promotion?.description && (
-          <p className="mt-0.5 truncate text-[11px] text-mute">
+          <p className="mt-0.5 truncate text-[0.6875rem] text-mute">
             {item.applied_promotion.description}
           </p>
         )}
@@ -112,7 +112,7 @@ export default function CartBreakdown({ store, products = [] }) {
         <ChainLogo chainId={store.chain_id} name={chainName(store.chain_id, store.chain_name)} size={36} />
         <div className="min-w-0">
           <h3 className="font-semibold">הקבלה ב{chainName(store.chain_id, store.chain_name)}</h3>
-          <p className="mt-0.5 text-[13px] text-mute">כל מוצר והמחיר שתשלמו עליו, כולל מבצעים</p>
+          <p className="mt-0.5 text-[0.8125rem] text-mute">כל מוצר והמחיר שתשלמו עליו, כולל מבצעים</p>
         </div>
       </header>
 
@@ -172,7 +172,7 @@ export default function CartBreakdown({ store, products = [] }) {
           Shown only when a promotion actually applied, so a plain receipt is
           not cluttered with a disclaimer about something that did not happen. */}
       {promos.length > 0 && (
-        <p className="mt-3 text-[11px] leading-relaxed text-mute">
+        <p className="mt-3 text-[0.6875rem] leading-relaxed text-mute">
           המחירים והמבצעים מבוססים על הקבצים שהרשתות מפרסמות. ייתכנו מבצעי מועדון או תנאים
           נוספים שלא מופיעים כאן, כדאי לוודא בקופה.
         </p>

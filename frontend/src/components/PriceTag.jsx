@@ -19,7 +19,7 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
       aria-label={`הסל הכי זול ב${city}`}
       className="tag-land relative overflow-hidden rounded-[var(--radius-tag)] bg-tag text-ink shadow-[0_2px_0_var(--color-tag-deep),0_0_0_1px_rgba(255,229,0,0.6),0_10px_44px_-6px_rgba(255,214,0,0.75)]"
     >
-      <p className="bg-ink px-4 py-1.5 text-[13px] font-semibold text-tag sm:px-5">
+      <p className="bg-ink px-4 py-1.5 text-[0.8125rem] font-semibold text-tag sm:px-5">
         הסל הכי זול ב{city}
       </p>
 
@@ -44,7 +44,7 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
 
       <div className="mx-4 mt-3 border-t-2 border-dashed border-ink/25 sm:mx-5" />
 
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-3.5 pt-2.5 text-[13px] font-medium sm:px-5">
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-3.5 pt-2.5 text-[0.8125rem] font-medium sm:px-5">
         {vsRunnerUp > 0.005 && (
           <li>
             <strong className="num font-bold">{ils.format(vsRunnerUp)}</strong> פחות מ{chainName(runnerUp.chain_id, runnerUp.chain_name)}

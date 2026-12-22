@@ -32,14 +32,14 @@ export function MobileBasketBar({ count, city, ready, comparing, onOpen, onCompa
             <ShoppingBasket size={20} aria-hidden="true" />
             <span
               key={bumpKey}
-              className="bump num absolute -left-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold text-white"
+              className="bump num absolute -left-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[0.6875rem] font-semibold text-white"
             >
               {count}
             </span>
           </span>
           <span className="min-w-0">
             <span className="block text-sm font-semibold leading-tight">הסל שלי</span>
-            <span className={`block truncate text-[13px] ${city ? 'text-ink-soft' : 'text-alert'}`}>
+            <span className={`block truncate text-[0.8125rem] ${city ? 'text-ink-soft' : 'text-alert'}`}>
               {city || 'עוד לא נבחרה עיר'}
             </span>
           </span>

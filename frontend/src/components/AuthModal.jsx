@@ -130,8 +130,18 @@ function LegalLink({ href, children }) {
  * @param {Function} props.onSignIn `(email, password) => Promise`
  * @param {Function} props.onSignUp `(email, password, displayName) => Promise`
  * @param {Function} props.onProviderSignIn `(provider, idToken) => Promise`
+ * @param {boolean}  props.cookiesAllowed Google's button sets a cookie, so it loads only when true
+ * @param {Function} props.onAllowCookies
  */
-export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProviderSignIn }) {
+export default function AuthModal({
+  open,
+  onClose,
+  onSignIn,
+  onSignUp,
+  onProviderSignIn,
+  cookiesAllowed,
+  onAllowCookies,
+}) {
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -250,7 +260,16 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
           </p>
 
           <div className="mt-5 space-y-2.5">
-            <GoogleButton onCredential={(t) => handleProvider('google', t)} />
+            {cookiesAllowed || !GOOGLE_CLIENT_ID ? (
+              <GoogleButton onCredential={(t) => handleProvider('google', t)} />
+            ) : (
+              <div>
+                <ProviderButton mark={<GoogleMark />} onClick={onAllowCookies}>
+                  אישור עוגיות של Google
+                </ProviderButton>
+                <p className="mt-1 text-center text-xs text-mute">נדרש כדי להיכנס עם Google</p>
+              </div>
+            )}
             <ProviderButton
               mark={<AppleMark />}
               dark
@@ -341,8 +360,8 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
           <p className="mt-4 border-t border-line pt-4 text-xs leading-relaxed text-mute">
             הפרטים משמשים לכניסה לחשבון ולשמירת הסלים שלכם. אין חובה חוקית למסור אותם, אבל בלי
             אימייל אי אפשר לפתוח חשבון. מה נשמר ואיפה, ואיך מעיינים, מתקנים ומוחקים:{' '}
-            <LegalLink href="/privacy">מדיניות הפרטיות</LegalLink>. פתיחת חשבון היא הסכמה ל
-            <LegalLink href="/terms">תנאי השימוש</LegalLink>.
+            <LegalLink href="/privacy">מדיניות הפרטיות</LegalLink>. פתיחת חשבון היא הסכמה למדיניות
+            הזו ול<LegalLink href="/terms">תנאי השימוש</LegalLink>.
           </p>
         </div>
       </div>

@@ -249,7 +249,7 @@ function Dashboard({ token, onLogout }) {
               <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${
+                    className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold text-white ${
                       j.status === 'success' ? 'bg-emerald-500'
                       : j.status === 'failed' ? 'bg-rose-500'
                       : 'bg-amber-500'

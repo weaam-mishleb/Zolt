@@ -24,7 +24,7 @@ export default function ChainStrip({ navigate }) {
   return (
     <section className="mt-6" aria-labelledby="chains-strip">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="chains-strip" className="text-[15px] font-semibold">קונים תמיד באותו סניף? בחרו רשת</h2>
+        <h2 id="chains-strip" className="text-[0.9375rem] font-semibold">קונים תמיד באותו סניף? בחרו רשת</h2>
         <a href="/chains" onClick={go('/chains')} className="flex shrink-0 items-center gap-0.5 text-sm font-medium text-ink-soft hover:text-ink">
           כל הרשתות
           <ChevronLeft size={16} aria-hidden="true" />
