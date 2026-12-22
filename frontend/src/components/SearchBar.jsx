@@ -176,7 +176,7 @@ export default function SearchBar({ onAdd, onScanClick }) {
                     {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
                     {p.is_weighted ? <span>נמכר במשקל</span> : null}
                     {p.availability > 0 && <span className="num">ב-{p.availability} סניפים</span>}
-                    <span className="font-medium text-ink underline underline-offset-2">טעמים ודומים</span>
+                    <span className="font-medium text-ink underline underline-offset-2">מוצרים דומים</span>
                   </span>
                 </span>
               </button>

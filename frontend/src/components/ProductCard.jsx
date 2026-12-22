@@ -38,7 +38,7 @@ export default function ProductCard({ product: p, qty = 0, onAdd, onOpen, price,
         <span className="mt-2.5 line-clamp-2 h-9 w-full break-words text-[0.8125rem] font-medium leading-[1.15rem] text-ink group-hover:underline">{p.name}</span>
         <span className="mt-0.5 w-full break-words text-[0.6875rem] text-mute">{p.manufacturer || ' '}</span>
         {!onOpen && (
-          <span className="mt-1 text-[0.75rem] font-medium text-ink underline underline-offset-2">טעמים ודומים</span>
+          <span className="mt-1 text-[0.75rem] font-medium text-ink underline underline-offset-2">מוצרים דומים</span>
         )}
       </button>
       {city && (

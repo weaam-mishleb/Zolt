@@ -75,7 +75,7 @@ export default function BasketSidebar({
                 type="button"
                 onClick={() => openFamily(product)}
                 aria-haspopup="dialog"
-                aria-label={`${product.name}, טעמים ומוצרים דומים`}
+                aria-label={`${product.name}, מוצרים דומים`}
                 className="group flex min-w-[9rem] flex-1 items-center gap-2.5 rounded-[8px] text-right"
               >
                 <ProductImage

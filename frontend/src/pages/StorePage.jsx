@@ -281,7 +281,7 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
                     {p.manufacturer && <span>{p.manufacturer}</span>}
                     {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
                     {p.is_weighted ? <span>לק״ג</span> : null}
-                    <span className="font-medium text-ink underline underline-offset-2">טעמים ודומים</span>
+                    <span className="font-medium text-ink underline underline-offset-2">מוצרים דומים</span>
                   </span>
                 </span>
                 </button>

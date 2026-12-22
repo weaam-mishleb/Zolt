@@ -139,7 +139,7 @@ export default function ProductFamily({ product, city, onClose, onAdd, basketQty
               <ArrowRight size={18} aria-hidden="true" />
             </button>
           )}
-          <h2 className="min-w-0 flex-1 text-lg font-bold leading-tight">טעמים ומוצרים דומים</h2>
+          <h2 className="min-w-0 flex-1 text-lg font-bold leading-tight">מוצרים דומים</h2>
           <button
             type="button"
             onClick={onClose}
