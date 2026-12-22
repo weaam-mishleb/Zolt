@@ -458,6 +458,7 @@ export default function App() {
         }`}
       >
         המחירים מגיעים מהקבצים שרשתות השיווק מפרסמות לפי חוק המזון, ומתעדכנים כל לילה.
+        <span className="mt-1 block">Zolt הוא שירות עצמאי, ואינו קשור לרשתות השיווק או פועל מטעמן.</span>
       </footer>
 
       {route.name === 'home' && !isLg && basket.length > 0 && (
