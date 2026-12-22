@@ -48,7 +48,11 @@ function LoginCard({ onToken }) {
       const { access_token } = await adminLogin(username, password)
       onToken(access_token)
     } catch (err) {
-      setError(err.status === 401 ? 'שם משתמש או סיסמה שגויים' : 'התחברות נכשלה — האם השרת פעיל?')
+      setError(
+        err.status === 401
+          ? 'שם משתמש או סיסמה שגויים'
+          : (err.status === 429 && err.detail) || 'התחברות נכשלה — האם השרת פעיל?',
+      )
     } finally {
       setBusy(false)
     }

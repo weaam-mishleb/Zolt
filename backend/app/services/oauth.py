@@ -158,9 +158,15 @@ def verify(provider: str, id_token: str) -> ProviderIdentity:
     # form body rather than the token; every later sign-in has neither name
     # nor (with Hide My Email) a real address. So treat both as optional and
     # never overwrite a stored name with None.
+    #
+    # An address the provider has not verified proves nothing about who owns it,
+    # and the router links accounts by address, so it is treated as absent.
+    # Apple has sent this claim both as a boolean and as the string "true".
     email = claims.get("email")
-    if email:
+    if email and str(claims.get("email_verified")).lower() == "true":
         email = email.strip().lower()
+    else:
+        email = None
 
     return ProviderIdentity(
         provider=provider,

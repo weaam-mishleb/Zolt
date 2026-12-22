@@ -11,11 +11,12 @@ role="user" so they cannot reach an admin endpoint.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import rate_limit
 from ..config import settings
 from ..db import get_db
 from ..schemas import (
@@ -25,7 +26,13 @@ from ..schemas import (
     UserCredentials,
     UserOut,
 )
-from ..security import create_access_token, get_current_user_id, hash_password, verify_password
+from ..security import (
+    create_access_token,
+    get_current_user_id,
+    hash_password,
+    password_stamp,
+    verify_password,
+)
 from ..services import oauth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -42,8 +49,8 @@ _INVALID_CREDENTIALS = HTTPException(
 )
 
 
-def _issue(user_id: int) -> TokenResponse:
-    token = create_access_token(str(user_id), role="user")
+def _issue(user_id: int, password_hash: str | None) -> TokenResponse:
+    token = create_access_token(str(user_id), role="user", stamp=password_stamp(password_hash))
     return TokenResponse(access_token=token, expires_in=settings.jwt_expire_hours * 3600)
 
 
@@ -74,7 +81,9 @@ def _load_user(db: Session, user_id: int) -> UserOut:
     status_code=status.HTTP_201_CREATED,
     summary="Create an account → JWT",
 )
-def register(body: RegisterRequest, db: Session = Depends(get_db)):
+def register(body: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    rate_limit.register_by_ip.take(rate_limit.client_ip(request))
+    password_hash = hash_password(body.password)
     try:
         result = db.execute(
             text(
@@ -83,7 +92,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
             ),
             {
                 "email": body.email,  # already lowercased by the schema
-                "hash": hash_password(body.password),
+                "hash": password_hash,
                 "name": (body.display_name or "").strip() or None,
             },
         )
@@ -96,11 +105,15 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="כתובת האימייל כבר רשומה"
         )
-    return _issue(result.lastrowid)
+    return _issue(result.lastrowid, password_hash)
 
 
 @router.post("/login", response_model=TokenResponse, summary="Email + password → JWT")
-def login(body: UserCredentials, db: Session = Depends(get_db)):
+def login(body: UserCredentials, request: Request, db: Session = Depends(get_db)):
+    ip = rate_limit.client_ip(request)
+    rate_limit.sign_in_by_ip.take(ip)
+    rate_limit.sign_in_by_account.take(body.email)
+
     row = db.execute(
         text("SELECT id, password_hash FROM users WHERE email = :email"),
         {"email": body.email},
@@ -115,7 +128,9 @@ def login(body: UserCredentials, db: Session = Depends(get_db)):
     # dummy's plaintext would otherwise authenticate as them.
     if not row or not row["password_hash"] or not ok:
         raise _INVALID_CREDENTIALS
-    return _issue(row["id"])
+    rate_limit.sign_in_by_ip.give_back(ip)
+    rate_limit.sign_in_by_account.give_back(body.email)
+    return _issue(row["id"], row["password_hash"])
 
 
 @router.post(
@@ -123,13 +138,17 @@ def login(body: UserCredentials, db: Session = Depends(get_db)):
     response_model=TokenResponse,
     summary="Google / Apple ID token → JWT",
 )
-def oauth_login(provider: str, body: OAuthLoginRequest, db: Session = Depends(get_db)):
+def oauth_login(
+    provider: str, body: OAuthLoginRequest, request: Request, db: Session = Depends(get_db)
+):
     """Exchange a provider ID token for one of ours.
 
     Returns 501 until GOOGLE_CLIENT_ID / APPLE_CLIENT_ID are set — see
     services/oauth.py for why an unconfigured provider must refuse rather than
     wave the token through.
     """
+    ip = rate_limit.client_ip(request)
+    rate_limit.provider_sign_in_by_ip.take(ip)
     try:
         identity = oauth.verify(provider, body.id_token)
     except oauth.ProviderNotConfigured:
@@ -151,29 +170,36 @@ def oauth_login(provider: str, body: OAuthLoginRequest, db: Session = Depends(ge
         # something an unauthenticated caller should be told. The log has it.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
+    rate_limit.provider_sign_in_by_ip.give_back(ip)
     column = f"{identity.provider}_sub"
 
     # 1. Seen this provider account before.
     row = db.execute(
-        text(f"SELECT id FROM users WHERE {column} = :sub"), {"sub": identity.subject}
+        text(f"SELECT id, password_hash FROM users WHERE {column} = :sub"),
+        {"sub": identity.subject},
     ).mappings().first()
     if row:
-        return _issue(row["id"])
+        return _issue(row["id"], row["password_hash"])
 
     # 2. Same person, different door: they registered with a password and are
     #    now using the provider. Link it to the existing account rather than
     #    creating a second one that would have its own, empty, saved carts.
+    #
+    #    The password goes. Registration never checks that the address belongs to
+    #    whoever typed it, so that password may be a stranger's, set in advance to
+    #    share the account once its owner arrives. The provider is the first real
+    #    proof of ownership. Removing it also ends that stranger's open sessions.
     if identity.email:
         row = db.execute(
             text("SELECT id FROM users WHERE email = :email"), {"email": identity.email}
         ).mappings().first()
         if row:
             db.execute(
-                text(f"UPDATE users SET {column} = :sub WHERE id = :id"),
+                text(f"UPDATE users SET {column} = :sub, password_hash = NULL WHERE id = :id"),
                 {"sub": identity.subject, "id": row["id"]},
             )
             db.commit()
-            return _issue(row["id"])
+            return _issue(row["id"], None)
 
     # 3. New account. Apple with Hide My Email can leave us no address at all,
     #    and `email` is NOT NULL, so fall back to the provider's own relay-style
@@ -193,7 +219,7 @@ def oauth_login(provider: str, body: OAuthLoginRequest, db: Session = Depends(ge
         {"email": email, "name": display_name, "sub": identity.subject},
     )
     db.commit()
-    return _issue(result.lastrowid)
+    return _issue(result.lastrowid, None)
 
 
 @router.get("/me", response_model=UserOut, summary="The signed-in shopper")

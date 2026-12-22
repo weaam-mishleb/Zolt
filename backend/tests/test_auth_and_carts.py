@@ -1,11 +1,8 @@
-"""Auth and saved-cart tests (no DB required).
+"""Auth and saved-cart tests.
 
-Every request here is answered before any SQL runs — either by Pydantic
-validation, by the JWT dependency, or by the unconfigured-OAuth guard — so
-these stay DB-free like the rest of the unit suite. The paths that DO touch the
-database (register, upsert, per-user isolation) were exercised against a live
-database by hand; putting them in the suite would mean every `pytest` run
-writing user rows into whatever database DATABASE_URL happens to point at.
+Accounts live in an in-memory SQLite table created per test, never in whatever
+database DATABASE_URL happens to point at. The cart SQL is MySQL-only, so cart
+requests here are the ones answered before it runs.
 """
 from __future__ import annotations
 
@@ -13,17 +10,54 @@ import os
 
 os.environ.setdefault("SCHEDULER_ENABLED", "false")
 
+import bcrypt  # noqa: E402
 import jwt as jwt_lib  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from backend.app import rate_limit  # noqa: E402
+from backend.app.db import get_db  # noqa: E402
 from backend.app.main import app  # noqa: E402
-from backend.app.security import create_access_token  # noqa: E402
+from backend.app.routers import auth as auth_router  # noqa: E402
+from backend.app.security import create_access_token, hash_password, password_stamp  # noqa: E402
 
 client = TestClient(app)
 
-USER_TOKEN = {"Authorization": "Bearer " + create_access_token("1", role="user")}
+USER_TOKEN = {"Authorization": "Bearer " + create_access_token(
+    "1", role="user", stamp=password_stamp(None))}
 ADMIN_TOKEN = {"Authorization": "Bearer " + create_access_token("admin", role="admin")}
+
+
+@pytest.fixture(autouse=True)
+def accounts(monkeypatch):
+    """A fresh users table holding account 1, and no attempts counted yet."""
+    # Cheapest bcrypt cost: these tests hash about a hundred passwords.
+    cheap = bcrypt.gensalt
+    monkeypatch.setattr(bcrypt, "gensalt", lambda: cheap(rounds=4))
+    monkeypatch.setattr(auth_router, "_DUMMY_HASH", hash_password("no-such-account"))
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL,"
+            " password_hash TEXT, display_name TEXT, google_sub TEXT, apple_sub TEXT)"
+        ))
+        conn.execute(text("INSERT INTO users (email) VALUES ('first@example.com')"))
+    make = sessionmaker(bind=engine)
+
+    def _db():
+        with make() as session:
+            yield session
+
+    for limiter in rate_limit.ALL:
+        limiter.reset()
+    app.dependency_overrides[get_db] = _db
+    yield engine
+    app.dependency_overrides.pop(get_db, None)
 
 
 # ── Password / email validation ──────────────────────────────────
@@ -146,6 +180,7 @@ def _google_claims(**overrides):
         "sub": "1234567890",
         "aud": "test-client-id.apps.googleusercontent.com",
         "email": "Shopper@Example.COM",
+        "email_verified": True,
         "name": "ועם",
         "iat": now,
         "exp": now + 3600,
@@ -261,6 +296,7 @@ def test_apple_id_tokens_are_rs256_not_es256(monkeypatch):
             # Hide My Email gives a relay address, and Apple sends no name at all
             # inside the token — not on the first sign-in, not ever.
             "email": "relay@privaterelay.appleid.com",
+            "email_verified": "true",
             "iat": now,
             "exp": now + 3600,
         }
@@ -325,3 +361,111 @@ def test_cart_name_length_is_capped():
         "/carts", json={"cart_name": "x" * 121, "items": _items(1)}, headers=USER_TOKEN
     )
     assert r.status_code == 422
+
+
+# ── A stranger cannot get into an account ────────────────────────
+CREDS = {"email": "owner@example.com", "password": "set-by-a-stranger"}
+
+
+def _bearer(response):
+    return {"Authorization": "Bearer " + response.json()["access_token"]}
+
+
+def _google_sign_in(monkeypatch, **claims):
+    token, public_key = _rsa_signed(_google_claims(email="owner@example.com", **claims))
+    _stub_jwks(monkeypatch, public_key)
+    return client.post("/auth/oauth/google", json={"id_token": token})
+
+
+def test_a_password_set_before_the_owner_arrived_stops_working(google_configured, monkeypatch):
+    """Registration does not check the address, so anyone can register yours and
+    wait for you to sign in with Google. That must not leave them a way in."""
+    stranger = _bearer(client.post("/auth/register", json=CREDS))
+    assert client.get("/auth/me", headers=stranger).status_code == 200
+
+    owner = _google_sign_in(monkeypatch)
+    assert owner.status_code == 200
+    assert client.get("/auth/me", headers=_bearer(owner)).json()["has_password"] is False
+
+    assert client.post("/auth/login", json=CREDS).status_code == 401
+    assert client.get("/auth/me", headers=stranger).status_code == 401
+    assert client.get("/carts", headers=stranger).status_code == 401
+
+
+@pytest.mark.parametrize("verified", [False, "false", None])
+def test_an_unverified_provider_email_does_not_open_an_existing_account(
+    google_configured, monkeypatch, verified
+):
+    existing = client.get("/auth/me", headers=_bearer(client.post("/auth/register", json=CREDS)))
+    other = _google_sign_in(monkeypatch, email_verified=verified)
+    assert client.get("/auth/me", headers=_bearer(other)).json()["id"] != existing.json()["id"]
+    assert client.post("/auth/login", json=CREDS).status_code == 200
+
+
+def test_password_sign_in_still_works():
+    client.post("/auth/register", json=CREDS)
+    r = client.post("/auth/login", json=CREDS)
+    assert client.get("/auth/me", headers=_bearer(r)).json()["email"] == "owner@example.com"
+
+
+def test_token_of_a_deleted_account_is_rejected(accounts):
+    with accounts.begin() as conn:
+        conn.execute(text("DELETE FROM users"))
+    assert client.get("/carts", headers=USER_TOKEN).status_code == 401
+
+
+# ── Password guessing ────────────────────────────────────────────
+def test_guessing_is_cut_off_even_for_the_right_password():
+    client.post("/auth/register", json=CREDS)
+    wrong = {**CREDS, "password": "wrong-password"}
+    codes = [client.post("/auth/login", json=wrong).status_code for _ in range(11)]
+    assert codes == [401] * 10 + [429]
+    r = client.post("/auth/login", json=CREDS)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+
+
+def test_successful_sign_ins_are_not_counted():
+    client.post("/auth/register", json=CREDS)
+    assert {client.post("/auth/login", json=CREDS).status_code for _ in range(15)} == {200}
+
+
+def test_admin_guessing_is_cut_off():
+    body = {"username": "admin", "password": "wrong-password"}
+    codes = [client.post("/admin/login", json=body).status_code for _ in range(11)]
+    assert codes == [401] * 10 + [429]
+
+
+def test_guesses_from_many_addresses_hit_the_account_limit(monkeypatch):
+    from backend.app.config import settings
+
+    monkeypatch.setattr(settings, "on_render", True)
+    codes = [
+        client.post("/auth/login", json=CREDS, headers={"CF-Connecting-IP": f"10.0.0.{i}"}).status_code
+        for i in range(51)
+    ]
+    assert codes == [401] * 50 + [429]
+
+
+@pytest.mark.parametrize(
+    "on_render, headers, expected",
+    [
+        (True, {"cf-connecting-ip": "1.2.3.4", "x-forwarded-for": "9.9.9.9"}, "1.2.3.4"),
+        (False, {"cf-connecting-ip": "1.2.3.4"}, "127.0.0.1"),     # not behind Cloudflare
+        (True, {"cf-connecting-ip": "2001:db8:1:2:aaaa::1"}, "2001:db8:1:2::"),
+        (True, {}, "127.0.0.1"),
+    ],
+)
+def test_client_ip(monkeypatch, on_render, headers, expected):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(rate_limit.settings, "on_render", on_render)
+    request = SimpleNamespace(headers=headers, client=SimpleNamespace(host="127.0.0.1"))
+    assert rate_limit.client_ip(request) == expected
+
+
+def test_the_attempt_table_stays_bounded(monkeypatch):
+    monkeypatch.setattr(rate_limit, "_MAX_KEYS", 100)
+    limiter = rate_limit.AttemptLimiter(limit=5, window_seconds=60)
+    for i in range(500):
+        limiter.take(str(i))
+    assert len(limiter._hits) <= 100

@@ -4,9 +4,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
-from .. import etl_runner, github_dispatch, scheduler
+from .. import etl_runner, github_dispatch, rate_limit, scheduler
 from ..config import settings
 from ..db import engine
 from ..schemas import LoginRequest, TokenResponse
@@ -20,7 +20,10 @@ _STALE_AFTER = timedelta(minutes=15)
 
 
 @router.post("/login", response_model=TokenResponse, summary="Admin login → JWT")
-def login(body: LoginRequest):
+def login(body: LoginRequest, request: Request):
+    ip = f"admin {rate_limit.client_ip(request)}"
+    rate_limit.sign_in_by_ip.take(ip)
+    rate_limit.sign_in_by_account.take("admin")
     valid = (
         body.username == settings.admin_username
         and verify_password(body.password, settings.admin_password_hash)
@@ -29,6 +32,8 @@ def login(body: LoginRequest):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
         )
+    rate_limit.sign_in_by_ip.give_back(ip)
+    rate_limit.sign_in_by_account.give_back("admin")
     token = create_access_token(body.username)
     return TokenResponse(access_token=token, expires_in=settings.jwt_expire_hours * 3600)
 

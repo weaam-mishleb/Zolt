@@ -4,14 +4,14 @@
 # "clear build cache" deploy on Render resolved to a brand-new, untested
 # stack (uvicorn 0.51 / starlette 1.3) — pin so every deploy is reproducible.
 fastapi==0.136.3
-starlette==1.2.1
+starlette==1.3.1
 uvicorn[standard]==0.48.0
 SQLAlchemy==2.0.50
 PyMySQL==1.2.0
 pydantic==2.13.4
-pydantic-settings==2.14.1
+pydantic-settings==2.14.2
 bcrypt==5.0.0
-PyJWT==2.13.0
+PyJWT==2.15.1
 # PyJWT on its own ships HMAC only. Google signs ID tokens RS256 and Apple
 # ES256, and without this every provider sign-in failed with "RS256 requires
 # 'cryptography' to be installed" — which the OAuth verifier turned into a flat
@@ -25,4 +25,4 @@ httpx==0.28.1        # GitHub Actions workflow_dispatch (admin ETL trigger)
 # Already installed as an httpx dependency; pinned here because the database
 # connection now imports it directly, and a transitive dep can disappear the
 # day httpx stops needing it.
-certifi==2026.5.20
+certifi==2026.11.20
