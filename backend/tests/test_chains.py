@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("SCHEDULER_ENABLED", "false")
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.app.main import app  # noqa: E402
@@ -139,17 +140,25 @@ class _FakeDB:
             return _Result([{"id": 1, "name": "במבה - 60 גרם", "barcode": "1", "manufacturer": "אסם",
                              "unit_of_measure": None, "is_weighted": False}])
         if "JOIN prices pr" in sql:
+            return _Result([(1, '{"827": "4.50"}')])
+        if "FROM stores s" in sql:
             return _Result([{"store_id": 827, "chain_id": "S", "chain_name": "סופר ספיר",
-                             "store_name": "אריאל ב", "address": "הציונות 78", "city": "אריאל",
-                             "product_id": 1, "price": Decimal("4.50")}])
+                             "store_name": "אריאל ב", "address": "הציונות 78", "city": "אריאל"}])
         return _Result([])
+
+
+@pytest.fixture(autouse=True)
+def _nothing_remembered():
+    comparison.clear_caches()
+    yield
+    comparison.clear_caches()
 
 
 def test_compare_basket_with_store_id_filters_to_that_branch(monkeypatch):
     from backend.app.services import promotions
     monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
-    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, n: [])
-    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, b, s: [])
+    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, ids: {i: [] for i in ids})
+    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, names: {i: [] for i in names})
     db = _FakeDB()
     out = comparison.compare_basket(db, "אריאל", [SimpleNamespace(product_id=1, quantity=2)], store_id=827)
     price_sql = next(s for s in db.sql if "JOIN prices pr" in s)
@@ -161,12 +170,85 @@ def test_compare_basket_with_store_id_filters_to_that_branch(monkeypatch):
 def test_compare_basket_without_store_id_still_filters_by_city(monkeypatch):
     from backend.app.services import promotions
     monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
-    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, n: [])
-    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, b, s: [])
+    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, ids: {i: [] for i in ids})
+    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, names: {i: [] for i in names})
     db = _FakeDB()
     comparison.compare_basket(db, "אריאל", [SimpleNamespace(product_id=1, quantity=1)])
     price_sql = next(s for s in db.sql if "JOIN prices pr" in s)
     assert "s.city = :city" in price_sql and "s.id = :sid" not in price_sql
+
+
+def test_a_second_comparison_reads_neither_products_nor_prices_again(monkeypatch):
+    from backend.app.services import promotions
+    monkeypatch.setattr(promotions, "apply_promotions", lambda db, result, limit=10: result)
+    monkeypatch.setattr(comparison, "_same_name_ids", lambda db, ids: {i: [] for i in ids})
+    monkeypatch.setattr(comparison, "_fuzzy_ids", lambda db, names: {i: [] for i in names})
+    basket = [SimpleNamespace(product_id=1, quantity=1)]
+    db = _FakeDB()
+    first = comparison.compare_basket(db, "אריאל", basket)
+    asked = len(db.sql)
+    first["stores"][0]["items"][0]["unit_price"] = first["stores"][0]["total"] = 0
+    again = comparison.compare_basket(db, "אריאל", basket)
+    assert len(db.sql) == asked
+    assert again["stores"][0]["total"] == again["stores"][0]["items"][0]["unit_price"] == 4.5
+    # Another city and a single branch are different questions.
+    comparison.compare_basket(db, "חיפה", basket)
+    comparison.compare_basket(db, "אריאל", basket, store_id=827)
+    assert sum("JOIN prices pr" in s for s in db.sql) == 3
+
+
+def test_an_exact_match_beats_a_cheaper_lookalike_at_every_branch():
+    class _Prices:
+        def execute(self, stmt, params):
+            return _Result([(1, '{"10": "9.90"}'), (2, '{"10": "5.00", "11": "7.00"}'),
+                            (3, '{"11": "6.10", "12": "1.00"}')])
+
+    tiers = {1: {1: 1, 2: 2, 3: 2}, 3: {3: 1}}       # product 3 serves two basket lines
+    prices = comparison._item_prices(_Prices(), "אריאל", None, tiers)
+    assert prices[1] == {10: Decimal("9.90"), 11: Decimal("6.10"), 12: Decimal("1.00")}
+    assert prices[3] == {11: Decimal("6.10"), 12: Decimal("1.00")}
+
+
+def test_the_whole_basket_is_matched_in_one_pass(monkeypatch):
+    """Each pass reads every product name, so a pass per item is what to avoid."""
+    monkeypatch.setattr(comparison.fulltext, "fetch", lambda *a: None)     # no FULLTEXT
+
+    class _Names:
+        sql = []
+
+        def execute(self, stmt, params):
+            self.sql.append(str(stmt))
+            # id, name, matches item 1?, matches item 2?
+            return _Result([(9, "קפה עלית 200 גרם", 0, 1), (7, "במבה אסם 80 גרם", 1, 0),
+                            (8, "במבה אסם 10*80 גרם", 1, 0), (5, "חטיף במבה אסם 80", 1, 0)])
+
+    db = _Names()
+    out = comparison._fuzzy_ids(db, {1: "במבה אסם 80 גרם", 2: "קפה עלית 200 גרם", 3: ""})
+    # 8 is a multipack and 5 leads with another word, so neither is the same item.
+    assert out == {1: [7], 2: [9], 3: []}
+    assert len(db.sql) == 1
+
+
+def test_summary_averages_over_all_chains_and_counts_covered_items():
+    class _Coverage:
+        queries = 0
+
+        def execute(self, stmt, params):
+            self.queries += 1
+            return _Result([(1, "yellow", Decimal("30"), 3), (1, "ויקטורי", Decimal("10"), 1),
+                            (2, "ויקטורי", Decimal("5"), 1)])
+
+    db = _Coverage()
+    basket = [SimpleNamespace(product_id=1, quantity=2), SimpleNamespace(product_id=2, quantity=1)]
+    for _ in range(2):
+        out = comparison.basket_summary(db, basket)
+        assert out == {
+            "item_count": 2,
+            "estimated_total": 25.0,                 # 40/4 x 2 + 5
+            "chains": [{"chain_name": "yellow", "items_covered": 1},
+                       {"chain_name": "ויקטורי", "items_covered": 2}],
+        }
+    assert db.queries == 1
 
 
 def test_is_online_flags_web_shops_and_listed_venues():

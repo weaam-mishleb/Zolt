@@ -20,6 +20,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .cache import TTLCache
 from .promo_engine import (
     _MIN_BUNDLE_UNIT_RATIO,
     _MIN_SINGLE_UNIT_RATIO,
@@ -34,6 +35,8 @@ log = logging.getLogger("zolt.promotions")
 _SELECT_CANONICAL = text(
     "SELECT m.product_id, m.canonical_id FROM product_map m WHERE m.product_id IN :pids"
 ).bindparams(bindparam("pids", expanding=True))
+
+_canonical_cache = TTLCache(maxsize=4_000, ttl=3_600)      # changes with the nightly load
 
 # The largest bundle a real shop runs. Legitimate multi-buys are 2, 3, 4, 6, 12 —
 # a case of 24 is already unusual — so 50 is generous and still rejects the
@@ -183,12 +186,13 @@ def is_conditional(description) -> bool:
 
 def canonical_ids_for(db: Session, product_ids: list[int]) -> dict[int, int]:
     """{product_id: canonical_id} for the basket's representative products."""
-    if not product_ids:
-        return {}
-    return {
-        pid: cid
-        for pid, cid in db.execute(_SELECT_CANONICAL, {"pids": product_ids}).all()
-    }
+    found = {pid: hit for pid in product_ids if (hit := _canonical_cache.get(pid)) is not None}
+    missing = [pid for pid in product_ids if pid not in found]
+    if missing:
+        for pid, cid in db.execute(_SELECT_CANONICAL, {"pids": missing}).all():
+            found[pid] = cid
+            _canonical_cache.set(pid, cid)
+    return found
 
 
 def load_active_promotions(

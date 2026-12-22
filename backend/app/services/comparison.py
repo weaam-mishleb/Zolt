@@ -14,6 +14,7 @@ Ranking rule (important):
 """
 from __future__ import annotations
 
+import json
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -21,6 +22,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from . import fulltext
+from .cache import TTLCache
 from .store_filters import LIVE_STORES_JOIN, LIVE_STORES_WHERE
 
 _TWO_PLACES = Decimal("0.01")
@@ -41,6 +43,21 @@ _STOP_TOKENS = {
 }
 # Cap matches per basket item so a generic word can't blow up the price query.
 _MATCH_CAP = 80
+
+# What a comparison needs from the database changes once a night, and reading it
+# is most of what a comparison costs. So it is kept for a while per PRODUCT, not
+# per basket: two baskets are rarely the same, but both have milk in them. Prices
+# are kept for less time, so a new load shows within ten minutes. Promotions are
+# not kept, since they start and end during the day.
+_product_cache = TTLCache(maxsize=3_000, ttl=6 * 3_600)  # id → (its row, its matches)
+_branch_cache = TTLCache(maxsize=300, ttl=600)         # city or branch → branches
+_price_cache = TTLCache(maxsize=1_000, ttl=600)        # (city or branch, id) → prices
+_coverage_cache = TTLCache(maxsize=4_000, ttl=600)     # id → chain, sum, count
+
+
+def clear_caches() -> None:
+    for cache in (_product_cache, _branch_cache, _price_cache, _coverage_cache):
+        cache.clear()
 
 
 def _norm_name(name: str | None) -> str:
@@ -95,18 +112,27 @@ def size_tokens(name: str | None, limit: int = 2) -> list[str]:
     return out
 
 
-def _same_name_ids(db: Session, norm_name: str) -> list[int]:
-    """Product ids whose (trim+collapsed) name equals `norm_name` — the same
+def _same_name_ids(db: Session, ids: list[int]) -> dict[int, list[int]]:
+    """{product id: ids of products with the same (trim+collapsed) name} — the same
     item sold under different barcodes across chains."""
-    if not norm_name:
-        return []
-    # Filters on the pre-normalized generated column (indexed) — normalizing
-    # inside the WHERE clause would disable the index and full-scan products.
+    # Joins on the pre-normalized generated column (indexed) — normalizing
+    # inside the query would disable the index and full-scan products.
     rows = db.execute(
-        text("SELECT id FROM products WHERE name_norm = :n LIMIT :cap"),
-        {"n": norm_name, "cap": _MATCH_CAP},
+        text(
+            """
+            SELECT rep.id, p2.id
+            FROM products rep
+            JOIN products p2 ON p2.name_norm = rep.name_norm
+            WHERE rep.id IN :ids AND rep.name_norm <> ''
+            """
+        ).bindparams(bindparam("ids", expanding=True)),
+        {"ids": ids},
     ).all()
-    return [r[0] for r in rows]
+    out: dict[int, list[int]] = {pid: [] for pid in ids}
+    for pid, other in sorted(tuple(r) for r in rows):
+        if len(out[pid]) < _MATCH_CAP:
+            out[pid].append(other)
+    return out
 
 
 # Hebrew final letters → base form, so a suffixed word still prefix-matches its
@@ -153,43 +179,80 @@ def _fuzzy_filter(rows: list, sizes: list[str], head: str | None) -> list[int]:
     return out
 
 
-def _fuzzy_ids(db: Session, brand: list[str], sizes: list[str]) -> list[int]:
-    """Strict fuzzy match: require EVERY brand word (prefix) AND every size token,
-    then keep only candidates with a matching size signature and head word.
+def _fuzzy_ids(db: Session, names: dict[int, str | None]) -> dict[int, list[int]]:
+    """{product id: strict fuzzy matches} for a whole basket at once.
+
+    Strict: require EVERY brand word (prefix) AND every size token, then keep only
+    candidates with a matching size signature and head word.
 
     Including the size tokens is what stops a cheap single bag from matching an
     expensive multipack (their numeric signatures differ). Items with no numbers
     (e.g. produce) fall back to brand-only matching.
     """
-    head = brand[0] if brand else None
-    parts = [f"+{t}*" for t in brand] + [f"+{n}" for n in sizes]
-    expr = " ".join(parts)
-    if not expr:
-        return []
-    # None ⇒ this database has no FULLTEXT; the LIKE fallback below covers it.
-    rows = fulltext.fetch(
-        db,
-        text(
-            """
-            SELECT id, name FROM products
-            WHERE MATCH(name) AGAINST (:expr IN BOOLEAN MODE)
-            LIMIT :cap
-            """
-        ),
-        {"expr": expr, "cap": _MATCH_CAP},
-    )
-    if rows:
-        return _fuzzy_filter([(r["id"], r["name"]) for r in rows], sizes, head)
+    out: dict[int, list[int]] = {pid: [] for pid in names}
+    unmatched: dict[int, tuple[list[str], list[str]]] = {}
+    for pid, name in names.items():
+        brand, sizes = prominent_tokens(name), size_tokens(name)
+        if not brand and not sizes:
+            continue
+        # None ⇒ this database has no FULLTEXT; the LIKE fallback below covers it.
+        rows = fulltext.fetch(
+            db,
+            text(
+                """
+                SELECT id, name FROM products
+                WHERE MATCH(name) AGAINST (:expr IN BOOLEAN MODE)
+                LIMIT :cap
+                """
+            ),
+            {
+                "expr": " ".join([f"+{t}*" for t in brand] + [f"+{n}" for n in sizes]),
+                "cap": _MATCH_CAP,
+            },
+        )
+        if rows:
+            out[pid] = _fuzzy_filter(
+                [(r["id"], r["name"]) for r in rows], sizes, brand[0] if brand else None
+            )
+        else:
+            unmatched[pid] = (brand, sizes)
+    if unmatched:
+        out.update(_like_ids(db, unmatched))
+    return out
 
-    # Precise LIKE fallback: require ALL tokens as substrings (not just one).
-    tokens = brand + sizes
-    clauses = " AND ".join(f"name LIKE :t{i}" for i in range(len(tokens)))
-    params = {f"t{i}": f"%{tokens[i]}%" for i in range(len(tokens))}
-    params["cap"] = _MATCH_CAP
+
+def _like_ids(
+    db: Session, wanted: dict[int, tuple[list[str], list[str]]]
+) -> dict[int, list[int]]:
+    """Precise LIKE fallback: require ALL tokens as substrings (not just one).
+
+    No index helps a LIKE '%word%', so it reads every product name. One pass
+    answers for the whole basket; a pass per item used up the database's monthly
+    allowance about eight times as fast.
+    """
+    params: dict[str, str] = {}
+    conditions = []
+    for n, (brand, sizes) in enumerate(wanted.values()):
+        tokens = brand + sizes
+        conditions.append(" AND ".join(f"name LIKE :t{n}_{i}" for i in range(len(tokens))))
+        params.update({f"t{n}_{i}": f"%{token}%" for i, token in enumerate(tokens)})
+    # The database also says WHICH item each row matched, so that its own rules
+    # for comparing letters apply and not Python's.
+    flags = ", ".join(f"({c}) AS m{n}" for n, c in enumerate(conditions))
     rows = db.execute(
-        text(f"SELECT id, name FROM products WHERE {clauses} LIMIT :cap"), params
+        text(
+            f"SELECT id, name, {flags} FROM products "
+            f"WHERE {' OR '.join(f'({c})' for c in conditions)}"
+        ),
+        params,
     ).all()
-    return _fuzzy_filter(rows, sizes, head)
+    rows = sorted(rows, key=lambda r: r[0])
+    return {
+        pid: _fuzzy_filter(
+            [(r[0], r[1]) for r in rows if r[2 + n]][:_MATCH_CAP], sizes, brand[0] if brand else None
+        )
+        for n, (pid, (brand, sizes)) in enumerate(wanted.items())
+    }
 
 
 def _money(value: Decimal | None) -> float | None:
@@ -245,42 +308,55 @@ def basket_summary(db: Session, items: list) -> dict:
     if not ids:
         return {"item_count": 0, "estimated_total": None, "chains": []}
 
-    avg_rows = db.execute(
-        text(
-            """
-            SELECT rep.id AS rid, AVG(pr.price) AS avg_price
-            FROM products rep
-            JOIN products p2 ON p2.name_norm = rep.name_norm
-            JOIN prices pr ON pr.product_id = p2.id
-            WHERE rep.id IN :ids
-            GROUP BY rep.id
-            """
-        ).bindparams(bindparam("ids", expanding=True)),
-        {"ids": ids},
-    ).all()
-    est = sum((Decimal(str(avg)) * qty[rid] for rid, avg in avg_rows), Decimal("0"))
-
-    cov_rows = db.execute(
-        text(
-            """
-            SELECT s.chain_name, COUNT(DISTINCT rep.id) AS items_covered
-            FROM products rep
-            JOIN products p2 ON p2.name_norm = rep.name_norm
-            JOIN prices pr ON pr.product_id = p2.id
-            JOIN stores s ON s.id = pr.store_id
-            WHERE rep.id IN :ids
-            GROUP BY s.chain_name
-            ORDER BY s.chain_name
-            """
-        ).bindparams(bindparam("ids", expanding=True)),
-        {"ids": ids},
-    ).all()
+    coverage = _coverage(db, ids)
+    est = Decimal("0")
+    priced = False
+    items_covered: dict[str, int] = {}
+    for rid in ids:
+        chains = coverage[rid]
+        count = sum(n for _, _, n in chains)
+        if count:
+            priced = True
+            est += sum((total for _, total, _ in chains), Decimal("0")) / count * qty[rid]
+        for chain_name, _, _ in chains:
+            items_covered[chain_name] = items_covered.get(chain_name, 0) + 1
 
     return {
         "item_count": len(ids),
-        "estimated_total": _money(est) if avg_rows else None,
-        "chains": [{"chain_name": c, "items_covered": int(n)} for c, n in cov_rows],
+        "estimated_total": _money(est) if priced else None,
+        "chains": [
+            {"chain_name": c, "items_covered": items_covered[c]}
+            for c in sorted(items_covered, key=str.casefold)
+        ],
     }
+
+
+def _coverage(db: Session, ids: list[int]) -> dict[int, list[tuple[str, Decimal, int]]]:
+    """{product id: [(chain name, sum of prices, number of prices)]}, matched by name."""
+    found = {rid: _coverage_cache.get(rid) for rid in ids}
+    missing = [rid for rid, chains in found.items() if chains is None]
+    if missing:
+        rows = db.execute(
+            text(
+                """
+                SELECT rep.id, s.chain_name, SUM(pr.price), COUNT(pr.price)
+                FROM products rep
+                JOIN products p2 ON p2.name_norm = rep.name_norm
+                JOIN prices pr ON pr.product_id = p2.id
+                JOIN stores s ON s.id = pr.store_id
+                WHERE rep.id IN :ids
+                GROUP BY rep.id, s.chain_name
+                """
+            ).bindparams(bindparam("ids", expanding=True)),
+            {"ids": missing},
+        ).all()
+        for rid in missing:
+            found[rid] = []
+        for rid, chain_name, total, count in rows:
+            found[rid].append((chain_name, Decimal(str(total or 0)), int(count)))
+        for rid in missing:
+            _coverage_cache.set(rid, found[rid])
+    return found
 
 
 def _dedup_twin_stores(result_stores: list[dict]) -> list[dict]:
@@ -445,6 +521,122 @@ def build_comparison(
     }
 
 
+def _products(db: Session, ids: list[int]) -> dict[int, tuple[dict, dict[int, int]]]:
+    """{id: (display row, {candidate product id: match tier})} for the ids that exist.
+
+    Tiers: 1 = the exact product, 2 = same normalized name, 3 = strict fuzzy with
+    brand + size tokens.
+    """
+    found = {pid: hit for pid in ids if (hit := _product_cache.get(pid)) is not None}
+    missing = [pid for pid in ids if pid not in found]
+    if not missing:
+        return found
+    rows = db.execute(
+        text(
+            "SELECT id, name, barcode, manufacturer, unit_of_measure, is_weighted "
+            "FROM products WHERE id IN :ids"
+        ).bindparams(bindparam("ids", expanding=True)),
+        {"ids": missing},
+    ).mappings().all()
+    if not rows:
+        return found
+    same_name = _same_name_ids(db, [r["id"] for r in rows])
+    fuzzy = _fuzzy_ids(db, {r["id"]: r["name"] for r in rows})
+    for r in rows:
+        tiers: dict[int, int] = {r["id"]: 1}
+        for pid in same_name[r["id"]]:
+            tiers.setdefault(pid, 2)
+        for pid in fuzzy[r["id"]]:
+            tiers.setdefault(pid, 3)
+        found[r["id"]] = (dict(r), tiers)
+        _product_cache.set(r["id"], found[r["id"]])
+    return found
+
+
+def _branches(db: Session, city: str, store_id: int | None) -> dict[int, dict]:
+    """{store id: branch details} of the live branches in a city, or of one branch."""
+    scope = city if store_id is None else store_id
+    branches = _branch_cache.get(scope)
+    if branches is None:
+        rows = db.execute(
+            text(
+                f"""
+                SELECT s.id AS store_id, s.chain_id, s.chain_name, s.store_name,
+                       s.address, s.city
+                FROM stores s
+                {LIVE_STORES_JOIN}
+                WHERE {"s.id = :sid" if store_id is not None else "s.city = :city"}
+                  AND {LIVE_STORES_WHERE}
+                ORDER BY s.id
+                """
+            ),
+            {"sid": store_id} if store_id is not None else {"city": city},
+        ).mappings().all()
+        branches = {r["store_id"]: dict(r) for r in rows}
+        if branches:
+            _branch_cache.set(scope, branches)
+    return branches
+
+
+def _item_prices(
+    db: Session, city: str, store_id: int | None, tiers_of: dict[int, dict[int, int]]
+) -> dict[int, dict[int, Decimal]]:
+    """{basket product id: {store id: price}}.
+
+    At each branch the best available tier wins, then the cheapest price in it.
+    """
+    scope = city if store_id is None else store_id
+    found = {rid: hit for rid in tiers_of
+             if (hit := _price_cache.get((scope, rid))) is not None}
+    missing = [rid for rid in tiers_of if rid not in found]
+    if not missing:
+        return found
+
+    # One row per product, holding {store id: price} as JSON. The driver parses
+    # rows in pure Python, and a thousand (branch, product) rows, each repeating
+    # the branch's name and address, were most of the cost of a comparison.
+    # Prices travel as text so that no digit passes through a float.
+    rows = db.execute(
+        text(
+            f"""
+            SELECT pr.product_id,
+                   JSON_OBJECTAGG(pr.store_id, CAST(pr.price AS CHAR)) AS price_by_store
+            FROM stores s
+            {LIVE_STORES_JOIN}
+            JOIN prices pr ON pr.store_id = s.id
+            WHERE {"s.id = :sid" if store_id is not None else "s.city = :city"}
+              AND pr.product_id IN :pids
+              AND pr.price > 0          -- 0 in the feed means "not priced"
+              AND {LIVE_STORES_WHERE}
+            GROUP BY pr.product_id
+            """
+        ).bindparams(bindparam("pids", expanding=True)),
+        {
+            "pids": sorted({pid for rid in missing for pid in tiers_of[rid]}),
+            **({"sid": store_id} if store_id is not None else {"city": city}),
+        },
+    ).all()
+
+    # One product can be a candidate for several basket lines.
+    wanted: dict[int, list[tuple[int, int]]] = {}
+    for rid in missing:
+        for pid, tier in tiers_of[rid].items():
+            wanted.setdefault(pid, []).append((rid, tier))
+    best: dict[int, dict[int, tuple[int, Decimal]]] = {rid: {} for rid in missing}
+    for pid, price_by_store in rows:
+        prices = [(int(sid), Decimal(p)) for sid, p in json.loads(price_by_store).items()]
+        for rid, tier in wanted[pid]:
+            line = best[rid]
+            for sid, price in prices:
+                current = line.get(sid)
+                if current is None or (tier, price) < current:
+                    line[sid] = (tier, price)
+    for rid in missing:
+        found[rid] = {sid: price for sid, (_, price) in best[rid].items()}
+        _price_cache.set((scope, rid), found[rid])
+    return found
+
+
 def compare_basket(db: Session, city: str, items: list, *, store_id: int | None = None) -> dict:
     """Compare a basket with tiered product matching (per store, per item):
 
@@ -484,105 +676,37 @@ def compare_basket(db: Session, city: str, items: list, *, store_id: int | None 
     if not repr_ids:
         return empty
 
-    # 2. names (+ barcode for display) of the submitted products
-    sub_rows = db.execute(
-        text(
-            "SELECT id, name, barcode, manufacturer, unit_of_measure, is_weighted "
-            "FROM products WHERE id IN :ids"
-        ).bindparams(
-            bindparam("ids", expanding=True)
-        ),
-        {"ids": repr_ids},
-    ).mappings().all()
-    id_info = {r["id"]: r for r in sub_rows}
-
-    repr_ids = [rid for rid in repr_ids if rid in id_info]
+    # 2. the submitted products and every product that may stand in for them
+    products = _products(db, repr_ids)
+    repr_ids = [rid for rid in repr_ids if rid in products]
     if not repr_ids:
         return empty
     products_meta = {
         rid: {
             "id": rid,
-            "name": (id_info[rid]["name"] or "").strip(),
-            "barcode": id_info[rid]["barcode"],
+            "name": (info["name"] or "").strip(),
+            "barcode": info["barcode"],
             # Carried purely so the product TILE is identical here and in search:
             # ProductImage seeds its colour on the manufacturer and its glyph on the
             # unit/weight, so a ProductBrief without them rendered the same product
             # in a different colour on this surface than in the cart.
-            "manufacturer": id_info[rid]["manufacturer"],
-            "unit_of_measure": id_info[rid]["unit_of_measure"],
-            "is_weighted": id_info[rid]["is_weighted"],
+            "manufacturer": info["manufacturer"],
+            "unit_of_measure": info["unit_of_measure"],
+            "is_weighted": info["is_weighted"],
         }
         for rid in repr_ids
+        for info in (products[rid][0],)
     }
 
-    # 3. candidate products per item, tagged with a match tier (1=exact id,
-    #    2=same normalized name, 3=strict fuzzy with brand + size tokens).
-    cand: dict[int, dict[int, int]] = {}
-    for rid in repr_ids:
-        name = id_info[rid]["name"]
-        tiers: dict[int, int] = {rid: 1}  # exact submitted product id
-        for pid in _same_name_ids(db, _norm_name(name)):
-            tiers.setdefault(pid, 2)
-        for pid in _fuzzy_ids(db, prominent_tokens(name), size_tokens(name)):
-            tiers.setdefault(pid, 3)
-        cand[rid] = tiers
-
-    # 4. prices for every candidate product in the requested city
-    all_pids = sorted({pid for tiers in cand.values() for pid in tiers})
-    price_rows = db.execute(
-        text(
-            f"""
-            SELECT s.id AS store_id, s.chain_id, s.chain_name, s.store_name,
-                   s.address, s.city, pr.product_id, pr.price
-            FROM stores s
-            {LIVE_STORES_JOIN}
-            JOIN prices pr ON pr.store_id = s.id
-            WHERE {"s.id = :sid" if store_id is not None else "s.city = :city"}
-              AND pr.product_id IN :pids
-              AND {LIVE_STORES_WHERE}
-            """
-        ).bindparams(bindparam("pids", expanding=True)),
-        {"city": city, "sid": store_id, "pids": all_pids},
-    ).mappings().all()
-
-    price_at: dict[tuple[int, int], Decimal] = {}
-    store_meta: dict[int, dict] = {}
-    for r in price_rows:
-        price = r["price"]
-        if price is None or price <= 0:  # 0 in the feed means "not priced"
-            continue
-        key = (r["store_id"], r["product_id"])
-        if key not in price_at or price < price_at[key]:
-            price_at[key] = price
-        store_meta.setdefault(
-            r["store_id"],
-            {
-                "store_id": r["store_id"],
-                "chain_id": r["chain_id"],
-                "chain_name": r["chain_name"],
-                "store_name": r["store_name"],
-                "address": r["address"],
-                "city": r["city"],
-            },
-        )
-
-    # 5. per (store, item): pick the best available tier, then the cheapest price
-    #    within it → one representative price row per (store, item).
-    chosen: list[dict] = []
-    for sid, meta in store_meta.items():
-        for rid in repr_ids:
-            best: tuple[int, Decimal] | None = None  # (tier, price)
-            for pid, tier in cand[rid].items():
-                price = price_at.get((sid, pid))
-                if price is None:
-                    continue
-                if best is None or tier < best[0] or (tier == best[0] and price < best[1]):
-                    best = (tier, price)
-            if best is not None:
-                row = dict(meta)
-                row["product_id"] = rid
-                row["price"] = best[1]
-                chosen.append(row)
+    # 3. one price per (branch, basket line)
+    branches = _branches(db, city, store_id)
+    prices = _item_prices(db, city, store_id, {rid: products[rid][1] for rid in repr_ids})
+    chosen = [
+        {**branch, "product_id": rid, "price": prices[rid][sid]}
+        for sid, branch in branches.items()
+        for rid in repr_ids
+        if sid in prices[rid]
+    ]
 
     # Rank on base prices WITHOUT capping, then let the promotion layer reprice
     # and re-rank — a branch that only wins after a discount must still be in
