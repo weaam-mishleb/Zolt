@@ -156,6 +156,11 @@ export function getMe(token) {
   return http('/auth/me', auth(token))
 }
 
+/** Permanent: removes the account and its saved carts. */
+export function deleteAccount(token) {
+  return http('/auth/me', auth(token, { method: 'DELETE' }))
+}
+
 // ── Saved carts (JWT) ────────────────────────────────────
 export function listCarts(token) {
   return http('/carts', auth(token))

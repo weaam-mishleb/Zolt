@@ -7,6 +7,7 @@ import {
   renderGoogleButton,
   signInWithApple,
 } from '../lib/oauthProviders'
+import { useModalFocus } from '../hooks/useModalFocus'
 
 // Google and Apple ship exact brand marks with usage rules, and lucide has no
 // licensed copy of either. These are the official glyph paths, inlined so the
@@ -94,17 +95,29 @@ function GoogleButton({ onCredential, onError }) {
   return <div ref={slotRef} className="flex min-h-[44px] justify-center [color-scheme:light]" />
 }
 
-function Field({ icon: Icon, ...props }) {
+function Field({ icon: Icon, label, ...props }) {
   return (
-    <label className="relative block">
-      <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-mute">
-        <Icon size={17} />
+    <label className="block">
+      <span className="mb-1 block px-1 text-sm font-medium text-ink-soft">{label}</span>
+      <span className="relative block">
+        <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-mute">
+          <Icon size={17} aria-hidden="true" />
+        </span>
+        <input
+          {...props}
+          className="w-full rounded-[12px] border border-line bg-white py-3 pr-11 pl-4 text-ink outline-none transition focus:border-ink focus:ring-4 focus:ring-ink/10"
+        />
       </span>
-      <input
-        {...props}
-        className="w-full rounded-[12px] border border-line bg-white py-3 pr-11 pl-4 text-ink outline-none transition placeholder:text-mute focus:border-ink focus:ring-4 focus:ring-ink/10"
-      />
     </label>
+  )
+}
+
+/** Opens beside the form, so reading it does not lose what was typed. */
+function LegalLink({ href, children }) {
+  return (
+    <a href={href} target="_blank" rel="noopener" className="font-medium text-ink underline underline-offset-2">
+      {children}
+    </a>
   )
 }
 
@@ -127,6 +140,10 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
   const [error, setError] = useState('')
 
   const isSignUp = mode === 'signup'
+
+  const windowRef = useRef(null)
+  const panelRef = useRef(null)
+  useModalFocus(windowRef, panelRef, open)
 
   useEffect(() => {
     if (!open) return
@@ -196,18 +213,21 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
   }
 
   return (
-    <div className="fixed inset-0 z-[65] flex items-end justify-center sm:items-center">
+    <div ref={windowRef} className="fixed inset-0 z-[65] flex items-end justify-center sm:items-center">
       <button
         aria-label="סגירה"
+        tabIndex={-1} // the X inside does the same
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-ink/60 backdrop-blur-sm"
       />
 
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isSignUp ? 'הרשמה' : 'התחברות'}
-        className="animate-in relative w-full max-w-sm overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-[18px]"
+        className="animate-in relative max-h-dvh w-full max-w-sm overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none sm:rounded-[18px]"
       >
         <div className="flex justify-center pt-2.5 sm:hidden">
           <span className="h-1.5 w-10 rounded-full bg-line" />
@@ -254,7 +274,7 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="שם (לא חובה)"
+                label="שם (לא חובה)"
                 autoComplete="name"
                 maxLength={120}
               />
@@ -265,7 +285,7 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="אימייל"
+              label="אימייל"
               autoComplete="email"
               dir="ltr"
             />
@@ -276,7 +296,7 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="סיסמה"
+              label="סיסמה"
               // Tells a password manager which one to offer and which to save.
               autoComplete={isSignUp ? 'new-password' : 'current-password'}
               dir="ltr"
@@ -315,6 +335,14 @@ export default function AuthModal({ open, onClose, onSignIn, onSignUp, onProvide
             >
               {isSignUp ? 'התחברו' : 'הירשמו'}
             </button>
+          </p>
+
+          {/* In both modes: continuing with Google or Apple opens an account too. */}
+          <p className="mt-4 border-t border-line pt-4 text-xs leading-relaxed text-mute">
+            הפרטים משמשים לכניסה לחשבון ולשמירת הסלים שלכם. אין חובה חוקית למסור אותם, אבל בלי
+            אימייל אי אפשר לפתוח חשבון. מה נשמר ואיפה, ואיך מעיינים, מתקנים ומוחקים:{' '}
+            <LegalLink href="/privacy">מדיניות הפרטיות</LegalLink>. פתיחת חשבון היא הסכמה ל
+            <LegalLink href="/terms">תנאי השימוש</LegalLink>.
           </p>
         </div>
       </div>

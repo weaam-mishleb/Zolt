@@ -225,3 +225,18 @@ def oauth_login(
 @router.get("/me", response_model=UserOut, summary="The signed-in shopper")
 def me(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
     return _load_user(db, user_id)
+
+
+@router.delete(
+    "/me", status_code=status.HTTP_204_NO_CONTENT, summary="Delete my account and everything in it"
+)
+def delete_me(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
+    """Permanent: the account and its saved carts go in one transaction.
+
+    The schema would cascade to the carts, but a promise made to the shopper
+    should not depend on foreign keys being enforced. Every open session ends
+    too, because a token whose account is gone is refused.
+    """
+    db.execute(text("DELETE FROM saved_carts WHERE user_id = :id"), {"id": user_id})
+    db.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+    db.commit()

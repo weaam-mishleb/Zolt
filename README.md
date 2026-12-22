@@ -241,7 +241,7 @@ SPA config, a `python -m scripts.init_db` schema helper, and a step-by-step chec
 | `POST /basket/summary` | Basket summary: estimated national-average cost (FR-3.6) |
 | `POST /basket/substitutes` | Cheaper equivalents per item, per liter / kg / unit, optionally priced at one branch (`store_id`) |
 | `GET /discovery` · `GET /discovery/{slug}` | "What people buy this week" shelves, by category |
-| `POST /auth/register` · `POST /auth/login` · `POST /auth/oauth/{provider}` · `GET /auth/me` | Shopper accounts: email + password, or a Google / Apple ID token → JWT |
+| `POST /auth/register` · `POST /auth/login` · `POST /auth/oauth/{provider}` · `GET /auth/me` · `DELETE /auth/me` | Shopper accounts: email + password, or a Google / Apple ID token → JWT. Deleting removes the account and its saved carts |
 | `GET /carts` · `POST /carts` · `GET /carts/{id}` · `DELETE /carts/{id}` | 🔒 Saved baskets |
 | `POST /admin/login` | Admin login (bcrypt) → JWT (24h) |
 | `POST /admin/etl/run` | 🔒 Dispatch the ETL to GitHub Actions (`workflow_dispatch`); in-process fallback in dev |

@@ -469,3 +469,27 @@ def test_the_attempt_table_stays_bounded(monkeypatch):
     for i in range(500):
         limiter.take(str(i))
     assert len(limiter._hits) <= 100
+
+
+# ── Deleting an account ──────────────────────────────────────────
+def test_deleting_an_account_removes_it_its_carts_and_nobody_elses(accounts):
+    with accounts.begin() as conn:
+        conn.execute(text("INSERT INTO users (email) VALUES ('second@example.com')"))
+        conn.execute(text("CREATE TABLE saved_carts (id INTEGER PRIMARY KEY, user_id INTEGER)"))
+        conn.execute(text("INSERT INTO saved_carts (user_id) VALUES (1), (1), (2)"))
+
+    assert client.delete("/auth/me", headers=USER_TOKEN).status_code == 204
+
+    with accounts.connect() as conn:
+        assert conn.execute(text("SELECT email FROM users")).scalars().all() == ["second@example.com"]
+        assert conn.execute(text("SELECT user_id FROM saved_carts")).scalars().all() == [2]
+    # The session that asked is over too, and asking again deletes nothing.
+    assert client.get("/auth/me", headers=USER_TOKEN).status_code == 401
+    assert client.delete("/auth/me", headers=USER_TOKEN).status_code == 401
+
+
+def test_only_a_shopper_can_delete_an_account(accounts):
+    assert client.delete("/auth/me").status_code == 401
+    assert client.delete("/auth/me", headers=ADMIN_TOKEN).status_code == 403
+    with accounts.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar() == 1

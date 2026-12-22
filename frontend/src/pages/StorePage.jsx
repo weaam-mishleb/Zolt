@@ -87,7 +87,7 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
 
   return (
     <>
-      <main
+      <div
         className={`mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-6 px-4 pt-6 lg:grid-cols-[minmax(0,1fr)_22rem] ${
           !isLg && basket.length ? 'pb-28' : 'pb-10'
         }`}
@@ -131,7 +131,7 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
         </section>
 
         {isLg && <div className="lg:sticky lg:top-20 lg:self-start">{basketPanel}</div>}
-      </main>
+      </div>
 
       {!isLg && basket.length > 0 && (
         <div className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 shadow-[0_-10px_30px_-18px_rgba(22,33,62,0.35)] backdrop-blur-md">

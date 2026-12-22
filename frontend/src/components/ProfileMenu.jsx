@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LogOut, ShoppingBasket, Trash2, User, UserCircle2 } from 'lucide-react'
+import { LogOut, ShoppingBasket, Trash2, User, UserCircle2, UserX } from 'lucide-react'
 import { deleteCart, listCarts, loadCart } from '../api'
 
 function initials(user) {
@@ -35,6 +35,7 @@ function relativeTime(iso) {
  * @param {string}   props.token
  * @param {Function} props.onSignInClick
  * @param {Function} props.onSignOut
+ * @param {Function} props.onDeleteAccount asks first, then deletes
  * @param {Function} props.onLoadCart `(items) => void` — items are [{product, quantity}]
  * @param {number}   props.reloadKey  bump to refetch after saving a cart elsewhere
  */
@@ -43,6 +44,7 @@ export default function ProfileMenu({
   token,
   onSignInClick,
   onSignOut,
+  onDeleteAccount,
   onLoadCart,
   ask,
   reloadKey = 0,
@@ -222,6 +224,16 @@ export default function ProfileMenu({
           >
             <LogOut size={16} />
             התנתקות
+          </button>
+          <button
+            onClick={() => {
+              setOpen(false)
+              onDeleteAccount()
+            }}
+            className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-sm text-mute transition hover:bg-rose-50 hover:text-rose-600"
+          >
+            <UserX size={16} aria-hidden="true" />
+            מחיקת החשבון
           </button>
         </div>
       )}

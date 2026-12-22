@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
  *   /chains           every chain
  *   /chains/:chainId  one chain: pick a city, then a branch
  *   /store/:storeId   one branch: search what it sells, price the basket there
+ *   /privacy, /terms, /accessibility
  */
 export function parseRoute(pathname) {
   const path = pathname.replace(/\/+$/, '') || '/'
@@ -15,6 +16,7 @@ export function parseRoute(pathname) {
   if (path === '/chains') return { name: 'chains' }
   if ((m = path.match(/^\/chains\/([^/]+)$/))) return { name: 'chain', chainId: decodeURIComponent(m[1]) }
   if ((m = path.match(/^\/store\/(\d+)$/))) return { name: 'store', storeId: Number(m[1]) }
+  if ((m = path.match(/^\/(privacy|terms|accessibility)$/))) return { name: 'legal', page: m[1] }
   return { name: 'home' }
 }
 

@@ -15,11 +15,12 @@ import ChainStrip from './components/ChainStrip.jsx'
 import ChainsPage from './pages/ChainsPage.jsx'
 import ChainPage from './pages/ChainPage.jsx'
 import StorePage from './pages/StorePage.jsx'
+import LegalPage, { LEGAL_PAGES } from './pages/LegalPage.jsx'
 import { useRoute } from './hooks/useRoute.js'
 import { chainName } from './utils/chainName.js'
 import { BottomSheet, MobileBasketBar } from './components/MobileBasketBar.jsx'
 import { useMediaQuery } from './hooks/useMediaQuery.js'
-import { basketSummary, compareBasket, getCities, lookupBarcode, saveCart } from './api'
+import { basketSummary, compareBasket, deleteAccount, getCities, lookupBarcode, saveCart } from './api'
 import { gtinCandidates, isValidGtin } from './lib/gtin'
 import { useAuth } from './hooks/useAuth'
 
@@ -168,6 +169,28 @@ export default function App() {
       setSavingCart(false)
     }
   }, [ask, auth.token, basket, pushToast])
+
+  async function handleDeleteAccount() {
+    const sure = await ask({
+      title: 'למחוק את החשבון?',
+      detail: 'החשבון וכל הסלים השמורים בו יימחקו, ולא יהיה אפשר לשחזר אותם.',
+      confirm: 'מחיקת החשבון',
+      danger: true,
+    })
+    if (!sure) return
+    try {
+      await deleteAccount(auth.token)
+      auth.signOut()
+      pushToast('החשבון נמחק', { tone: 'success' })
+    } catch (err) {
+      if (err.status === 401) {
+        auth.signOut()
+        pushToast('החשבון לא נמחק', { tone: 'error', detail: 'ההתחברות פגה. התחברו שוב ונסו עוד פעם.' })
+      } else {
+        pushToast('החשבון לא נמחק', { tone: 'error', detail: 'נסו שוב בעוד רגע.' })
+      }
+    }
+  }
 
   /**
    * Replace the basket with a saved one.
@@ -337,17 +360,30 @@ export default function App() {
 
   return (
     <div className="flex min-h-full flex-col">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault() // the address bar holds the route
+          document.getElementById('main').focus()
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:right-4 focus:top-3 focus:z-[70] focus:rounded-[10px] focus:bg-ink focus:px-4 focus:py-2.5 focus:font-semibold focus:text-white"
+      >
+        דילוג לתוכן
+      </a>
+
       <Header
         navigate={navigate}
         onHome={goHome}
         route={route.name}
         auth={auth}
         onSignInClick={() => setAuthOpen(true)}
+        onDeleteAccount={handleDeleteAccount}
         onLoadCart={handleLoadCart}
         ask={ask}
         cartsReloadKey={cartsVersion}
       />
 
+      <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
       {/* Three explicitly-placed areas. The cart sits BETWEEN the search and the
           results in DOM order; from lg it moves into its own column spanning
           both rows, which is what lets it stay beside the results. Below lg it
@@ -369,8 +405,10 @@ export default function App() {
         />
       )}
 
+      {route.name === 'legal' && <LegalPage page={route.page} />}
+
       {route.name === 'home' && (
-      <main
+      <div
         className={`mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-6 px-4 pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] ${
           !isLg && basket.length ? 'pb-28' : 'pb-10'
         }`}
@@ -468,8 +506,9 @@ export default function App() {
             <DiscoveryView onAdd={addProduct} basketQty={basketQty} />
           )}
         </section>
-      </main>
+      </div>
       )}
+      </main>
 
       <footer
         className={`mx-auto w-full max-w-6xl px-4 py-6 text-xs text-mute ${
@@ -478,6 +517,22 @@ export default function App() {
       >
         המחירים מגיעים מהקבצים שרשתות השיווק מפרסמות לפי חוק המזון, ומתעדכנים כל לילה.
         <span className="mt-1 block">Zolt הוא שירות עצמאי, ואינו קשור לרשתות השיווק או פועל מטעמן.</span>
+        <nav aria-label="מידע משפטי" className="-mx-2 mt-2 flex flex-wrap">
+          {Object.entries(LEGAL_PAGES).map(([page, { title }]) => (
+            <a
+              key={page}
+              href={`/${page}`}
+              onClick={(e) => {
+                e.preventDefault()
+                navigate(`/${page}`)
+              }}
+              aria-current={route.page === page ? 'page' : undefined}
+              className="px-2 py-1.5 font-medium text-ink-soft underline underline-offset-2 transition-colors hover:text-ink"
+            >
+              {title}
+            </a>
+          ))}
+        </nav>
       </footer>
 
       {route.name === 'home' && !isLg && basket.length > 0 && (
