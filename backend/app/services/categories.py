@@ -30,9 +30,13 @@ needs thought.
 from __future__ import annotations
 
 import re
+import threading
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from .cache import TTLCache
+
 
 def _rule(*terms: str) -> re.Pattern:
     """Compile terms into one alternation, each anchored at its START.
@@ -171,8 +175,33 @@ _TOP_PRODUCTS = text(
 )
 
 
-def discovery(db: Session, *, per_category: int = 12, pool: int = 4000) -> list[dict]:
-    """The eight carousels, each with its most widely-stocked products.
+# The shelves are the same for every visitor and change once a night, but sorting
+# the pool costs about a second of CPU on the production instance, so doing it per
+# visit put ten simultaneous visitors in a queue of over ten seconds.
+MAX_PER_CATEGORY = 50        # the most either endpoint may ask for
+_shelves_cache = TTLCache(maxsize=1, ttl=600)
+_build_lock = threading.Lock()
+
+
+def discovery(db: Session, *, per_category: int = 12) -> list[dict]:
+    """The eight carousels, each with its most widely-stocked products."""
+    shelves = _shelves_cache.get("all")
+    if shelves is None:
+        # One caller builds and the rest wait for it, rather than all building.
+        with _build_lock:
+            shelves = _shelves_cache.get("all")
+            if shelves is None:
+                shelves = _build_shelves(db)
+                if shelves:      # an empty catalogue is mid-load; do not keep it
+                    _shelves_cache.set("all", shelves)
+    return [
+        {**shelf, "products": [dict(p) for p in shelf["products"][:per_category]]}
+        for shelf in shelves
+    ]
+
+
+def _build_shelves(db: Session, *, pool: int = 4000) -> list[dict]:
+    """Sort the most widely-stocked products into shelves of MAX_PER_CATEGORY.
 
     One indexed query, then categorisation in Python. The alternative — eight
     REGEXP queries over 237k rows — makes MySQL scan the table once per category
@@ -180,7 +209,7 @@ def discovery(db: Session, *, per_category: int = 12, pool: int = 4000) -> list[
     page where it is the first thing anyone waits for.
 
     `pool` bounds that work: the 4,000 most-stocked products comfortably fill
-    twelve slots per category, and enlarging it only adds rarer items nobody is
+    the twelve slots per category the landing page shows, and enlarging it only adds rarer items nobody is
     being shown anyway.
     """
     rows = db.execute(_TOP_PRODUCTS, {"pool": pool}).mappings().all()
@@ -188,7 +217,7 @@ def discovery(db: Session, *, per_category: int = 12, pool: int = 4000) -> list[
     buckets: dict[str, list[dict]] = {slug: [] for slug in CATEGORY_ORDER}
     for row in rows:
         slug = categorize(row["name"], row["manufacturer"], row["unit_of_measure"])
-        if slug is None or len(buckets[slug]) >= per_category:
+        if slug is None or len(buckets[slug]) >= MAX_PER_CATEGORY:
             continue
         buckets[slug].append(
             {
