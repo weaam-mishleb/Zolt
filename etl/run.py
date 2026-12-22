@@ -106,6 +106,9 @@ def load_stores(data_dir: Path, chains: list[str], loader) -> dict[tuple[str, st
             print(f"  ! missing store file: {path.name} — skipping {slug}", file=sys.stderr)
             continue
         count = 0
+        # No fill_all here, unlike prices and promotions: in store files a blank is
+        # sometimes truly empty. Shufersal's "BE אריאל" would inherit רמלה from the
+        # row above. Wrong cities are fixed per branch in etl/store_cities.json.
         for batch in _read_csv_chunks(path, CHUNK_SIZE):
             for rec in batch:
                 nr = normalize_store(rec, CHAINS[slug])

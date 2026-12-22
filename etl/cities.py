@@ -595,14 +595,37 @@ def _resolve_city(raw_city, store_name=None, address=None) -> str | None:
 # city the feed does give, or that the resolver can read, always wins.
 _STORE_CITIES_FILE = pathlib.Path(__file__).with_name("store_cities.json")
 _store_cities: dict[str, str] | None = None
+_store_corrections: dict[str, dict] | None = None
+
+
+def _store_key(chain_id, sub_chain_id, store_code) -> str:
+    return f"{chain_id}/{sub_chain_id or ''}/{store_code}"
+
+
+def _load_store_cities() -> None:
+    global _store_cities, _store_corrections
+    try:
+        data = json.loads(_STORE_CITIES_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {}
+    _store_cities = {k: v["city"] for k, v in data.get("stores", {}).items()}
+    _store_corrections = data.get("corrections", {})
 
 
 def store_city_override(chain_id, sub_chain_id, store_code) -> str | None:
-    global _store_cities
     if _store_cities is None:
-        try:
-            data = json.loads(_STORE_CITIES_FILE.read_text(encoding="utf-8"))
-            _store_cities = {k: v["city"] for k, v in data.get("stores", {}).items()}
-        except FileNotFoundError:
-            _store_cities = {}
-    return _store_cities.get(f"{chain_id}/{sub_chain_id or ''}/{store_code}")
+        _load_store_cities()
+    return _store_cities.get(_store_key(chain_id, sub_chain_id, store_code))
+
+
+def correct_store_city(city, chain_id, sub_chain_id, store_code) -> str | None:
+    """Replace a city known to be wrong for this one branch; otherwise return it as is.
+
+    The feed files a Netanya branch under Ness Ziona, and a street name can read
+    as a town ("אח\"י אילת 22" in Haifa). Applies only while the wrong value is
+    still the one arriving, so it can never outlive the mistake it fixes.
+    """
+    if _store_corrections is None:
+        _load_store_cities()
+    fix = _store_corrections.get(_store_key(chain_id, sub_chain_id, store_code))
+    return fix["city"] if fix and fix["was"] == city else city

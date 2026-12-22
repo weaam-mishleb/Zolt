@@ -30,7 +30,7 @@ import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-from .cities import normalize_city, store_city_override
+from .cities import correct_store_city, normalize_city, store_city_override
 from .config import CHAIN_DISPLAY_NAMES
 
 # Values that mean "no data" in the feed.
@@ -207,6 +207,7 @@ def normalize_store(row: dict, chain_name_default: str) -> dict | None:
     city = normalize_city(row.get("city"), row.get("storename"), row.get("address")) or (
         store_city_override(chain_id, sub_chain_id, store_code)
     )
+    city = correct_store_city(city, chain_id, sub_chain_id, store_code)
     return {
         "chain_id": chain_id,
         # The override wins over the feed's own `chainname`: a supplier that
