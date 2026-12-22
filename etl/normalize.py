@@ -232,7 +232,9 @@ def normalize_price(row: dict) -> dict | None:
     chain_id = clean_str(row.get("chainid"))
     store_code = norm_code(row.get("storeid"))
     price = to_decimal(row.get("itemprice"))
-    if not item_code or not chain_id or not store_code or price is None:
+    # A price of 0 is not a price: the feeds use it for internal lines, coupons and
+    # goods the branch has not priced, and it would win every comparison.
+    if not item_code or not chain_id or not store_code or price is None or price <= 0:
         return None
 
     # Internal (non-GTIN) codes get namespaced to their chain — see product_key.

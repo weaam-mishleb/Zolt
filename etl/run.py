@@ -204,7 +204,10 @@ def load_prices(
             from .loader import _PRICE_COLUMNS, _PRICES_STAGE_DDL
             loader.stage_begin("prices", _PRICES_STAGE_DDL, _PRICE_COLUMNS,
                                ("product_id", "store_id"))
-        for batch in _read_csv_chunks(path, chunksize, on_progress):
+        # fill_all: a price equal to the previous row's is written as blank, so
+        # without it 2-32% of every chain's rows were dropped as "no price" and
+        # the old price stayed on the site.
+        for batch in _read_csv_chunks(path, chunksize, on_progress, fill_all=True):
             price_rows = []
             products: dict[str, dict] = {}
             for rec in batch:

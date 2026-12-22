@@ -114,3 +114,34 @@ def test_a_row_limited_smoke_run_stamps_nothing(tmp_path, monkeypatch):
     # It sees a fraction of the branches; stamping those would make the rest
     # look retired and hide them from the comparison.
     assert _load(tmp_path, monkeypatch, limit_rows=1).seen is None
+
+
+def test_a_blank_price_is_the_price_of_the_row_above(tmp_path, monkeypatch):
+    """The feed writes a cell equal to the one above it as blank. Read as "no
+    price", those rows were dropped and the site kept showing the old price."""
+    path = tmp_path / "prices.csv"
+    path.write_text(
+        "chainid,storeid,itemcode,itemname,bisweighted,itemprice,allowdiscount\n"
+        "729,001,7290000000001,חלב,0,5.90,1\n"
+        ",,7290000000002,שמנת,,,\n"            # same price as the milk
+        ",,7290000000003,,1,7.00,0\n"          # same name as the cream
+        ",002,7290000000001,חלב,0,'',1\n"      # '' is a price that is truly absent
+        ",,7290000000002,שמנת,,,\n",           # …and it carries down too
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(run_mod, "price_file", lambda *a, **k: path)
+    monkeypatch.setattr(run_mod, "CHAINS", {"c": "C"})
+    ld = _DirectLoader()
+    named = {}
+    keep = ld.upsert_products
+    monkeypatch.setattr(ld, "upsert_products", lambda rows: (
+        named.update({r["barcode"]: r["name"] for r in rows}), keep(rows))[1])
+    stats = Counter()
+    run_mod.load_prices(
+        tmp_path, ["c"], ld, {("729", "1"): 1, ("729", "2"): 2},
+        full=True, chunksize=2, limit_rows=None, stats=stats,   # blanks straddle chunks
+    )
+    assert [(p["store_id"], str(p["price"]), p["allow_discount"]) for p in ld.prices] == [
+        (1, "5.90", True), (1, "5.90", True), (1, "7.00", False)]
+    assert named["7290000000003"] == "שמנת"
+    assert stats["rows_bad"] == 2

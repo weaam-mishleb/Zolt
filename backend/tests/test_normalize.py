@@ -16,6 +16,8 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
+import pytest
+
 from etl.normalize import GTIN_MIN_LENGTH, first_alias, normalize_price, product_key
 
 # Identity columns every price row needs to survive normalization.
@@ -188,3 +190,10 @@ def test_price_is_decimal():
 def test_allow_discount_defaults_to_true_because_the_column_is_not_null():
     assert normalize_price(_row())["allow_discount"] is True
     assert normalize_price(_row(allowdiscount="0"))["allow_discount"] is False
+
+
+@pytest.mark.parametrize("price", ["0", "0.00", "-1", "''"])
+def test_a_zero_price_is_no_price(price):
+    """₪0 rows are internal lines, coupons and unpriced goods; kept, they would be
+    the cheapest offer in every comparison."""
+    assert normalize_price(_row(itemprice=price)) is None

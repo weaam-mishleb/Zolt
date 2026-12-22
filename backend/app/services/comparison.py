@@ -549,7 +549,7 @@ def compare_basket(db: Session, city: str, items: list, *, store_id: int | None 
     store_meta: dict[int, dict] = {}
     for r in price_rows:
         price = r["price"]
-        if price is None:
+        if price is None or price <= 0:  # 0 in the feed means "not priced"
             continue
         key = (r["store_id"], r["product_id"])
         if key not in price_at or price < price_at[key]:
