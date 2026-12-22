@@ -30,6 +30,8 @@ Adding a 4th family = adding one function here. Nothing else changes.
 from __future__ import annotations
 
 import json
+import re
+from decimal import Decimal
 
 from .normalize import clean_str, to_decimal
 
@@ -135,6 +137,50 @@ def access_restriction(row: dict) -> str | None:
     if coupon:
         return f"{COUPON_MARK} | {club}" if club else COUPON_MARK
     return club
+
+
+# 'מוגבל ל-3', 'מוגבל ל2 מימושים', 'מוגבל 6 ק"ג'. Victory and Mahsanei Hashuk write
+# many limits only in the text.
+_TEXT_LIMIT = re.compile(
+    r"מוגבלת?\s*(?:עד\s*)?ל?\s*-?\s*(\d+(?:\.\d+)?)\s*(?:(מימוש)|(יח|ק[\"'`״]*ג))?"
+)
+_NO_LIMIT = 10_000       # feeds write 'unlimited' as a huge number
+
+
+def purchase_limit(row: dict, header: dict):
+    """The most units this promotion may price in one basket, or None.
+
+    `redemptionlimit` counts REDEMPTIONS: '2 ב-10, עד 4 יח' ships 2, so four units.
+    Where a row also carries `maxqty` (which counts units) the two agree in all
+    but a handful of ~940 rows. The exception is Victory, whose maxqty allows
+    three units where the text says two redemptions of a pair, so it comes after.
+
+    Weighed goods are sold in steps (0.01 / 0.1 kg) and suppliers disagree:
+    'מוגבל 6 ק"ג' is 600 steps in one chain and 'מוגבל 3 ק"ג' a plain 3 in another.
+    A total under one kilo gives the second kind away.
+    """
+    step = header.get("min_qty") or Decimal(1)
+    text = _TEXT_LIMIT.search(header.get("description") or "")
+    stated = Decimal(text.group(1)) if text else Decimal(0)
+
+    def redemptions(count):
+        total = count * step
+        return count if step < 1 and total < 1 else total
+
+    explicit = header.get("max_qty")
+    count = _num(row.get("redemptionlimit"))
+    if count and count > 0:
+        limit = redemptions(count)
+    elif stated and text.group(2):
+        limit = redemptions(stated)
+    elif explicit and explicit > 0:
+        limit = explicit
+    elif stated:
+        limit = stated if text.group(3) or step < 1 else redemptions(stated)
+    else:
+        return None
+    # Below one purchase of the deal it is not a limit on the deal at all.
+    return limit if step <= limit < _NO_LIMIT else None
 
 
 def detect_family(fieldnames) -> str:

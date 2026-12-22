@@ -21,6 +21,7 @@ from etl.promo_formats import (
     extract_flat_family,
     extract_groups_family,
     extract_items_family,
+    purchase_limit,
 )
 from etl.run import _read_csv_chunks
 
@@ -352,3 +353,28 @@ def test_blank_cells_repeat_the_row_above_only_when_asked(tmp_path):
     [plain] = list(_read_csv_chunks(f, 10))
     assert [r["price"] for r in plain] == ["5", "", ""]
     assert [r["storeid"] for r in plain] == ["1", "1", "1"]
+
+
+@pytest.mark.parametrize(
+    "limit, min_qty, max_qty, text, units",
+    [
+        ("2", "2", None, "שמן קנולה 2 ב10 עד 4 יח", "4"),        # redemptions, not units
+        ("3", "1", None, "תות שדה מוגבל ל3", "3"),
+        ("600", "0.01", None, 'ערמונים 11.90 מוגבל 6 ק"ג', "6"),   # 600 steps of 10 g
+        ("3", "0.010", None, "בטטה ב4.9 מוגבל ל3", "3"),          # already in kilos
+        ("2", "2", "3", "2ב26 מגבונים מוגבל ל2 מימושים", "4"),     # Victory's maxqty is off
+        ("''", "3", "4", "3ב150 מטרנה מוגבל 2 מימושים", "6"),
+        ("''", "1", "4.4", 'כרעיים קפוא מוגבל ל4ק"ג', "4.4"),
+        ("''", "2", None, "2ב50 אריאל מוגבל ל4 יח", "4"),
+        ("''", "2", None, "2ב50 יינות מוגבל 3 מנות", "6"),
+        (None, "1", "10", "3.90 פחית", "10"),
+        ("0", "3", "1", "קנה 4 קבל כוס", None),                 # less than one deal
+        ("1000", "10", None, "עוף בגריל", None),
+        ("''", "1", None, "קפה נמס 24.90 מעל 100", None),
+    ],
+)
+def test_purchase_limit(limit, min_qty, max_qty, text, units):
+    header = {"min_qty": Decimal(min_qty), "max_qty": max_qty and Decimal(max_qty),
+              "description": text}
+    got = purchase_limit({"redemptionlimit": limit}, header)
+    assert got == (units and Decimal(units))

@@ -566,3 +566,9 @@ def test_two_prices_for_one_unit_never_add_up(other):
     r = price_basket([line(1, 2, 16.1)], [a, b], NOW)
     assert len(r["applied_promotions"]) == 1
     assert r["final_total"] == min(17.8, 16.1 if other["kind"] == "NTH_FREE" else 17.8)
+
+
+def test_a_bundle_stops_at_its_purchase_limit():
+    """'2 ב-10, עד 4 יח': the fifth and sixth units pay the shelf price."""
+    p = promo(kind="BUNDLE_PRICE", min_qty=2, discounted_price=10, max_qty=4)
+    assert price_basket([line(1, 6, 8)], [p], NOW)["final_total"] == 36.0

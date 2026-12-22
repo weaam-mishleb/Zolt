@@ -32,7 +32,7 @@ from .config import (
 )
 from .loader import Loader
 from .normalize import clean_str, norm_code, parse_dt, product_key
-from .promo_formats import EXTRACTORS, classify_reward, detect_family
+from .promo_formats import EXTRACTORS, classify_reward, detect_family, purchase_limit
 
 _PROMO_UPSERT = text(
     """
@@ -292,7 +292,7 @@ def load_chain(
                     "discount_amount": header.get("discount_amount"),
                     "discounted_price": header.get("discounted_price"),
                     "min_qty": header.get("min_qty") or 1,
-                    "max_qty": (mq if (mq := header.get("max_qty")) and mq > 0 else None),
+                    "max_qty": purchase_limit(raw, header),
                     "min_basket_amount": header.get("min_basket_amount"),
                     # `allowmultiplediscounts` drives conflict resolution downstream
                     "allow_stacking": 1 if clean_str(raw.get("allowmultiplediscounts")) == "1" else 0,
