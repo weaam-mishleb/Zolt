@@ -1,5 +1,5 @@
 import { chainName } from '../utils/chainName.js'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { storeLabel } from '../utils/storeLabel.js'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import ProductImage from './ProductImage.jsx'
@@ -229,16 +229,21 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
       // pinned column repaints with it (instead of per-cell layers that Safari
       // dropped mid-scroll).
       style={{ transform: 'translateZ(0)' }}
+      // Reachable by keyboard, so the arrow keys can scroll to the far branches.
+      tabIndex={0}
+      role="region"
+      aria-label="מחיר כל מוצר בכל סניף, טבלה נגללת"
       className="snap-stores scrollbar-hide w-full overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white"
     >
       <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
+        <caption className="sr-only">שורה לכל מוצר בסל, עמודה לכל סניף</caption>
         <thead>
           <tr>
-            <th className={stickyHead}>מוצר</th>
+            <th scope="col" className={stickyHead}>מוצר</th>
             {stores.map((s) => {
               const isWinner = s.store_id === winnerStoreId
               return (
-                <th key={s.store_id} className={thClass(isWinner, !s.is_complete)}>
+                <th key={s.store_id} scope="col" className={thClass(isWinner, !s.is_complete)}>
                   {/* h-full resolves against the th's h-px (which the row then
                       stretches), giving `mt-auto` on the total real slack to
                       push into. */}
@@ -294,7 +299,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
         <tbody>
           {products.map((p) => (
             <tr key={p.id} className="group">
-              <td className={stickyBody}>
+              <th scope="row" className={`font-normal ${stickyBody}`}>
                 {/* Image + name share the sticky cell so the tile scrolls with
                     the product it belongs to. */}
                 <div className="flex items-center gap-2.5">
@@ -308,7 +313,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                     className="ring-1 ring-line"
                   />
                   <span className="flex min-w-0 flex-col gap-1">
-                    <span className="truncate text-[0.8125rem] font-semibold leading-tight text-ink">
+                    <span className="break-words text-[0.8125rem] font-semibold leading-tight text-ink">
                       {displayName(p)}
                     </span>
                     {/* The quantity sits on the SECOND line, not beside the
@@ -318,7 +323,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                     <QtyBadge qty={qtyOf[p.id]} />
                   </span>
                 </div>
-              </td>
+              </th>
               {stores.map((s) => {
                 const isWinner = s.store_id === winnerStoreId
                 const it = maps[s.store_id][p.id]
@@ -370,6 +375,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
           cell can be clipped mid-value. `relative` keeps the chips' sr-only text
           inside the scroller; without it the page itself grew to 954px. */}
       <div
+        role="group"
         aria-label="בחירת סניף"
         className="snap-stores scrollbar-hide relative -mx-1 flex gap-2 overflow-x-auto px-1 py-1"
       >
@@ -387,10 +393,15 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
             >
               <span
                 className={`flex items-center gap-1 whitespace-nowrap text-[0.6875rem] font-medium ${
-                  active ? 'text-white/75' : 'text-mute'
+                  active ? 'text-white' : 'text-mute'
                 }`}
               >
-                {!s.is_complete && <TriangleAlert size={11} aria-label="חסרים מוצרים" />}
+                {!s.is_complete && (
+                  <>
+                    <TriangleAlert size={11} aria-hidden="true" />
+                    <span className="sr-only">חסרים מוצרים</span>
+                  </>
+                )}
                 <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={16} />
                 {chainName(s.chain_id, s.chain_name)}
               </span>
@@ -409,9 +420,9 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
           <div className="flex min-w-0 items-start gap-2.5">
             <ChainLogo chainId={selected.chain_id} name={chainName(selected.chain_id, selected.chain_name)} size={36} />
             <div className="min-w-0">
-              <p className="truncate text-base font-semibold">{chainName(selected.chain_id, selected.chain_name)}</p>
-              <p className="truncate text-sm text-ink-soft">{storeLabel(selected)}</p>
-              {selected.address && <p className="truncate text-xs text-mute">{selected.address}</p>}
+              <p className="break-words text-base font-semibold">{chainName(selected.chain_id, selected.chain_name)}</p>
+              <p className="break-words text-sm text-ink-soft">{storeLabel(selected)}</p>
+              {selected.address && <p className="break-words text-xs text-mute">{selected.address}</p>}
             </div>
           </div>
           <div className="shrink-0 text-left">
@@ -450,7 +461,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
               <div className="flex items-center gap-3">
                 <ProductImage barcode={p.barcode} name={p.name} size="sm" className="ring-1 ring-line" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate text-[0.8125rem] font-semibold leading-tight">{displayName(p)}</span>
+                  <span className="break-words text-[0.8125rem] font-semibold leading-tight">{displayName(p)}</span>
                   <QtyBadge qty={qtyOf[p.id]} />
                 </div>
                 <div className="num shrink-0 text-left text-sm font-semibold">
@@ -488,11 +499,12 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const [showDetail, setShowDetail] = useState(false)
   const [picked, setPicked] = useState(null)
+  const detailRef = useRef(null)
 
   if (!stores.length) {
     return (
       <div className="animate-in mt-8 rounded-[var(--radius-card)] border border-line bg-white p-8 text-center">
-        <p className="font-semibold">אין בעיר הזאת סניף שמוכר את מוצרי הסל</p>
+        <h2 className="font-semibold">אין בעיר הזאת סניף שמוכר את מוצרי הסל</h2>
         <p className="mt-1 text-sm text-mute">בחרו עיר קרובה ונסו שוב.</p>
       </div>
     )
@@ -511,9 +523,10 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
   const openAt = (storeId) => {
     setPicked(storeId)
     setShowDetail(true)
-    requestAnimationFrame(() =>
-      document.getElementById('comparison-detail')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }),
-    )
+    requestAnimationFrame(() => {
+      detailRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+      detailRef.current?.focus({ preventScroll: true })
+    })
   }
 
   return (
@@ -530,7 +543,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
         <div className="animate-in flex gap-3 rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-4 text-alert">
           <TriangleAlert size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <p className="font-semibold">אף סניף בעיר לא מוכר את כל הסל</p>
+            <h2 className="font-semibold">אף סניף בעיר לא מוכר את כל הסל</h2>
             <p className="mt-0.5 text-sm">הסכומים למטה חלקיים. אפשר להוציא מהסל את המוצרים החסרים ולהשוות שוב.</p>
           </div>
         </div>
@@ -540,7 +553,14 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
 
       {extras}
 
-      <section id="comparison-detail" className="scroll-mt-24">
+      <section
+        ref={detailRef}
+        tabIndex={-1}
+        id="comparison-detail"
+        aria-label="מחיר כל מוצר בכל סניף"
+        className="scroll-mt-24"
+      >
+        <h3>
         <button
           type="button"
           aria-expanded={showDetail}
@@ -555,6 +575,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
             className={`text-mute transition-transform ${showDetail ? 'rotate-180' : ''}`}
           />
         </button>
+        </h3>
 
         {showDetail && (
           <div id="comparison-detail-body" className="mt-3 space-y-3">
@@ -578,7 +599,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
 
             {incompleteStores.length > 0 && (
               <div className="rounded-[var(--radius-card)] border border-line bg-white p-4">
-                <p className="mb-2 text-sm font-semibold">מה חסר באיזה סניף</p>
+                <h4 className="mb-2 text-sm font-semibold">מה חסר באיזה סניף</h4>
                 <ul className="space-y-1 text-sm text-ink-soft">
                   {incompleteStores.map((s) => (
                     <li key={s.store_id}>

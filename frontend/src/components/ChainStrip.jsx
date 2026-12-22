@@ -37,13 +37,13 @@ export default function ChainStrip({ navigate }) {
               <a
                 href={`/chains/${c.chain_id}`}
                 onClick={go(`/chains/${c.chain_id}`)}
-                className="flex w-[92px] flex-col items-center gap-1.5 rounded-[12px] border border-line bg-white px-2 py-2.5 transition-colors hover:border-ink"
+                className="flex h-full w-[5.75rem] flex-col items-center gap-1.5 rounded-[12px] border border-line bg-white px-2 py-2.5 transition-colors hover:border-ink"
               >
                 <ChainLogo chainId={c.chain_id} name={c.chain_name} size={32} />
-                <span className="w-full truncate text-center text-xs font-medium">{chainName(c.chain_id, c.chain_name)}</span>
+                <span className="w-full break-words text-center text-xs font-medium">{chainName(c.chain_id, c.chain_name)}</span>
               </a>
             ) : (
-              <span className="block h-[78px] w-[92px] animate-pulse rounded-[12px] bg-white" />
+              <span className="block h-[78px] w-[5.75rem] animate-pulse rounded-[12px] bg-white" />
             )}
           </li>
         ))}

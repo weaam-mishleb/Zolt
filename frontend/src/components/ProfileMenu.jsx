@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LogOut, ShoppingBasket, Trash2, User, UserCircle2, UserX } from 'lucide-react'
 import { deleteCart, listCarts, loadCart } from '../api'
+import { useFocusRescue } from '../hooks/useFocusRescue'
 
 function initials(user) {
   const source = user?.display_name?.trim() || user?.email || ''
@@ -54,13 +55,20 @@ export default function ProfileMenu({
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const boxRef = useRef(null)
+  const buttonRef = useRef(null)
+  const titleRef = useRef(null)
+  useFocusRescue(titleRef, carts?.length)
 
   useEffect(() => {
     // A question about one of these carts is asked in a window outside this
     // menu; answering it should not close the menu.
     const onDoc = (e) =>
       boxRef.current && !boxRef.current.contains(e.target) && !e.target.closest('dialog') && setOpen(false)
-    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      if (boxRef.current?.contains(document.activeElement)) buttonRef.current.focus()
+      setOpen(false)
+    }
     document.addEventListener('mousedown', onDoc)
     document.addEventListener('keydown', onKey)
     return () => {
@@ -90,6 +98,7 @@ export default function ProfileMenu({
     try {
       const detail = await loadCart(token, cart.id)
       onLoadCart(detail.items, detail)
+      buttonRef.current?.focus()
       setOpen(false)
     } catch {
       setError('טעינת הסל נכשלה')
@@ -133,9 +142,11 @@ export default function ProfileMenu({
   return (
     <div ref={boxRef} className="relative">
       <button
+        ref={buttonRef}
+        type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? 'account-panel' : undefined}
         aria-label="החשבון שלי"
         className="grid h-10 w-10 place-items-center rounded-full bg-ink font-semibold text-white transition-colors hover:bg-ink-soft"
       >
@@ -144,7 +155,7 @@ export default function ProfileMenu({
 
       {open && (
         <div
-          role="menu"
+          id="account-panel"
           // Anchored to the left edge: the header is RTL, so the avatar sits at
           // the visual left and a right-anchored panel would run off-screen.
           className="animate-in absolute left-0 z-40 mt-2 w-80 overflow-hidden rounded-[12px] border border-line/70 bg-white shadow-2xl ring-1 ring-ink/5"
@@ -166,9 +177,11 @@ export default function ProfileMenu({
           </div>
 
           <div className="max-h-80 overflow-auto px-2 py-2">
-            <p className="px-2 pb-1.5 pt-1 text-xs font-bold text-mute">הסלים השמורים שלי</p>
+            <h2 ref={titleRef} tabIndex={-1} className="px-2 pb-1.5 pt-1 text-xs font-bold text-mute">
+              הסלים השמורים שלי
+            </h2>
 
-            {error && <p className="px-2 py-2 text-sm text-rose-600">{error}</p>}
+            {error && <p role="alert" className="px-2 py-2 text-sm text-alert">{error}</p>}
 
             {carts === null && !error && (
               <p className="px-2 py-3 text-sm text-mute">טוען…</p>
@@ -176,12 +189,13 @@ export default function ProfileMenu({
 
             {carts?.length === 0 && (
               <p className="px-2 py-3 text-sm leading-relaxed text-mute">
-                עדיין אין סלים שמורים. מלאו סל ולחצו «שמור סל קניות».
+                עדיין אין סלים שמורים. מלאו סל ולחצו «שמירת הסל».
               </p>
             )}
 
+            <ul>
             {carts?.map((cart) => (
-              <div
+              <li
                 key={cart.id}
                 className="group flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-wash"
               >
@@ -189,30 +203,34 @@ export default function ProfileMenu({
                   <ShoppingBasket size={17} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-ink">
+                  <span className="block break-words text-sm font-semibold text-ink">
                     {cart.cart_name}
                   </span>
-                  <span className="block truncate text-xs text-mute">
+                  <span className="block break-words text-xs text-mute">
                     {cart.item_count} מוצרים · {relativeTime(cart.updated_at)}
                   </span>
                 </span>
                 <button
-                  onClick={() => handleLoad(cart)}
-                  disabled={busyId === cart.id}
-                  className="shrink-0 rounded-lg bg-ink px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-ink-soft disabled:opacity-50"
+                  type="button"
+                  onClick={() => busyId !== cart.id && handleLoad(cart)}
+                  aria-disabled={busyId === cart.id}
+                  aria-label={`טען סל: ${cart.cart_name}`}
+                  className="shrink-0 rounded-lg bg-ink px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-ink-soft aria-disabled:opacity-50"
                 >
                   טען סל
                 </button>
                 <button
-                  onClick={() => handleDelete(cart)}
-                  disabled={busyId === cart.id}
+                  type="button"
+                  onClick={() => busyId !== cart.id && handleDelete(cart)}
+                  aria-disabled={busyId === cart.id}
                   aria-label={`מחיקת ${cart.cart_name}`}
-                  className="shrink-0 rounded-lg p-1.5 text-mute transition hover:bg-rose-50 hover:text-rose-500 disabled:opacity-50"
+                  className="shrink-0 rounded-lg p-1.5 text-mute transition hover:bg-alert-soft hover:text-alert aria-disabled:opacity-50"
                 >
                   <Trash2 size={15} />
                 </button>
-              </div>
+              </li>
             ))}
+            </ul>
           </div>
 
           <button
@@ -220,7 +238,7 @@ export default function ProfileMenu({
               setOpen(false)
               onSignOut()
             }}
-            className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-sm font-semibold text-ink-soft transition hover:bg-wash hover:text-rose-600"
+            className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-sm font-semibold text-ink-soft transition hover:bg-wash hover:text-alert"
           >
             <LogOut size={16} />
             התנתקות
@@ -230,7 +248,7 @@ export default function ProfileMenu({
               setOpen(false)
               onDeleteAccount()
             }}
-            className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-sm text-mute transition hover:bg-rose-50 hover:text-rose-600"
+            className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-sm text-mute transition hover:bg-alert-soft hover:text-alert"
           >
             <UserX size={16} aria-hidden="true" />
             מחיקת החשבון

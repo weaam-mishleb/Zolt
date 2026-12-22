@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShoppingBasket, X } from 'lucide-react'
+import { useModalFocus } from '../hooks/useModalFocus'
 
 /**
  * Phones only: the basket as a bar pinned to the bottom of the screen.
@@ -46,9 +47,9 @@ export function MobileBasketBar({ count, city, ready, comparing, onOpen, onCompa
         </button>
         <button
           type="button"
-          onClick={ready ? onCompare : onOpen}
-          disabled={comparing}
-          className="shrink-0 rounded-[10px] bg-ink px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-ink-soft disabled:bg-wash disabled:text-mute"
+          onClick={comparing ? undefined : ready ? onCompare : onOpen}
+          aria-disabled={comparing} // not `disabled`, which would drop the keyboard
+          className="shrink-0 rounded-[10px] bg-ink px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-ink-soft aria-disabled:cursor-not-allowed aria-disabled:bg-wash aria-disabled:text-mute"
         >
           {comparing ? 'משווה…' : ready ? 'השוואה' : 'בחירת עיר'}
         </button>
@@ -59,7 +60,9 @@ export function MobileBasketBar({ count, city, ready, comparing, onOpen, onCompa
 
 /** A modal sheet that rises from the bottom edge. Escape and the backdrop close it. */
 export function BottomSheet({ open, onClose, label, children }) {
+  const windowRef = useRef(null)
   const panelRef = useRef(null)
+  useModalFocus(windowRef, panelRef, open)
 
   useEffect(() => {
     if (!open) return
@@ -67,7 +70,6 @@ export function BottomSheet({ open, onClose, label, children }) {
     document.addEventListener('keydown', onKey)
     const { overflow } = document.body.style
     document.body.style.overflow = 'hidden'
-    panelRef.current?.focus()
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = overflow
@@ -77,10 +79,11 @@ export function BottomSheet({ open, onClose, label, children }) {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={label}>
+    <div ref={windowRef} className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={label}>
       <button
         type="button"
         aria-label="סגירה"
+        tabIndex={-1} // the X inside does the same
         onClick={onClose}
         className="absolute inset-0 h-full w-full cursor-default bg-ink/40"
       />

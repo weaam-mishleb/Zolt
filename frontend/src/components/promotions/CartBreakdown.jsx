@@ -52,7 +52,7 @@ export function CartLineRow({ item }) {
   if (!item?.found) {
     return (
       <li className="flex items-center justify-between gap-3 py-2.5">
-        <span className="min-w-0 truncate text-mute line-through">{item?.name}</span>
+        <span className="min-w-0 break-words text-mute line-through">{item?.name}</span>
         <span className="shrink-0 rounded-[var(--radius-tag)] bg-alert-soft px-2 py-0.5 text-xs font-semibold text-alert">
           חסר בסניף
         </span>
@@ -64,7 +64,7 @@ export function CartLineRow({ item }) {
     <li className="flex items-start justify-between gap-3 py-2.5">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate font-medium text-ink">{item.name}</span>
+          <span className="min-w-0 break-words font-medium text-ink">{item.name}</span>
           {item.quantity > 1 && (
             <span className="num shrink-0 text-xs text-mute">× {item.quantity}</span>
           )}
@@ -73,7 +73,7 @@ export function CartLineRow({ item }) {
           )}
         </div>
         {item.applied_promotion?.description && (
-          <p className="mt-0.5 truncate text-[0.6875rem] text-mute">
+          <p className="mt-0.5 break-words text-[0.6875rem] text-mute">
             {item.applied_promotion.description}
           </p>
         )}
@@ -137,7 +137,7 @@ export default function CartBreakdown({ store, products = [] }) {
               <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex min-w-0 items-center gap-2">
                   <PromotionBadge promo={p} size="xs" />
-                  <span className="truncate text-ink-soft">{p.description}</span>
+                  <span className="min-w-0 break-words text-ink-soft">{p.description}</span>
                 </span>
                 {p.savings > 0 && (
                   <span className="shrink-0 font-semibold tabular-nums text-save">

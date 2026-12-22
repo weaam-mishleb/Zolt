@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '../hooks/usePageTitle'
 import { adminLogin, getEtlJobs, getEtlStatus, getSchedulerStatus, runEtl } from '../api'
 
 const TOKEN_KEY = 'zolt.admin.token'
 
 export default function AdminPage() {
+  usePageTitle('ניהול')
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '')
 
   if (!token) {
@@ -18,15 +20,15 @@ function Shell({ children }) {
       <header className="border-b border-slate-200/70 bg-white/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <a href="/" className="flex items-center gap-3">
-            <span className="grid h-9 w-9 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-lg font-black text-white shadow-lg shadow-emerald-600/25">
+            <span className="grid h-9 w-9 place-items-center rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-800 text-lg font-black text-white shadow-lg shadow-emerald-600/25">
               Z
             </span>
             <div className="leading-tight">
               <h1 className="font-black text-slate-800">Zolt · ניהול</h1>
-              <p className="text-xs text-slate-400">לוח בקרה</p>
+              <p className="text-xs text-slate-600">לוח בקרה</p>
             </div>
           </a>
-          <a href="/" className="text-sm text-slate-500 transition hover:text-emerald-600">→ חזרה לאתר</a>
+          <a href="/" className="text-sm text-slate-600 transition hover:text-emerald-800">→ חזרה לאתר</a>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-10">{children}</main>
@@ -62,14 +64,16 @@ function LoginCard({ onToken }) {
     <Shell>
       <div className="animate-in mx-auto max-w-sm rounded-3xl border border-slate-200/70 bg-white p-8 shadow-xl shadow-slate-900/5">
         <div className="mb-6 text-center">
-          <div className="text-3xl">🔒</div>
+          <div className="text-3xl" aria-hidden="true">🔒</div>
           <h2 className="mt-2 text-xl font-black text-slate-800">כניסת מנהל</h2>
-          <p className="text-sm text-slate-400">נדרשת הזדהות כדי להמשיך</p>
+          <p className="text-sm text-slate-600">נדרשת הזדהות כדי להמשיך</p>
         </div>
         <form onSubmit={submit} className="space-y-3">
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            aria-label="שם משתמש"
+            autoComplete="username"
             placeholder="שם משתמש"
             className="w-full rounded-2xl border border-slate-200 px-4 py-2.5 outline-none transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
           />
@@ -77,13 +81,15 @@ function LoginCard({ onToken }) {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            aria-label="סיסמה"
+            autoComplete="current-password"
             placeholder="סיסמה"
             className="w-full rounded-2xl border border-slate-200 px-4 py-2.5 outline-none transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
           />
-          {error && <p className="rounded-xl bg-rose-50 p-2 text-center text-sm text-rose-600">{error}</p>}
+          {error && <p role="alert" className="rounded-xl bg-rose-50 p-2 text-center text-sm text-rose-700">{error}</p>}
           <button
             disabled={busy || !password}
-            className="w-full rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-500 py-3 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
+            className="w-full rounded-2xl bg-gradient-to-l from-emerald-800 to-teal-700 py-3 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
           >
             {busy ? 'מתחבר…' : 'התחבר'}
           </button>
@@ -138,18 +144,18 @@ function Dashboard({ token, onLogout }) {
   const running = etl?.running
   const pct = typeof etl?.progress === 'number' ? etl.progress : null
   const statusMeta = {
-    queued:  { label: 'ממתין ל-Runner של GitHub…', color: 'text-amber-600' },
-    running: { label: 'רץ כעת',                    color: 'text-amber-600' },
-    success: { label: 'הסתיים בהצלחה',             color: 'text-emerald-600' },
-    failed:  { label: 'נכשל',                      color: 'text-rose-600' },
-    stale:   { label: 'הריצה נתקעה (אין עדכון)',   color: 'text-rose-600' },
-  }[etl?.status] || { label: '—', color: 'text-slate-500' }
+    queued:  { label: 'ממתין ל-Runner של GitHub…', color: 'text-amber-800' },
+    running: { label: 'רץ כעת',                    color: 'text-amber-800' },
+    success: { label: 'הסתיים בהצלחה',             color: 'text-emerald-800' },
+    failed:  { label: 'נכשל',                      color: 'text-rose-700' },
+    stale:   { label: 'הריצה נתקעה (אין עדכון)',   color: 'text-rose-700' },
+  }[etl?.status] || { label: '—', color: 'text-slate-600' }
 
   return (
     <Shell>
       <div className="mb-6 flex items-center justify-between">
         <h2 className="text-2xl font-black text-slate-800">לוח בקרה</h2>
-        <button onClick={onLogout} className="text-sm text-slate-500 transition hover:text-rose-500">
+        <button onClick={onLogout} className="text-sm text-slate-600 transition hover:text-rose-700">
           התנתק
         </button>
       </div>
@@ -158,7 +164,7 @@ function Dashboard({ token, onLogout }) {
         {/* Manual ETL */}
         <div className="animate-in rounded-3xl border border-slate-200/70 bg-white p-6 shadow-xl shadow-slate-900/5">
           <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800">⚙️ הרצת ETL ידנית</h3>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-slate-600">
             משגר את תהליך הטעינה ל-GitHub Actions ומעדכן את בסיס הנתונים בענן
             (בסביבת פיתוח — רץ מקומית).
           </p>
@@ -176,16 +182,16 @@ function Dashboard({ token, onLogout }) {
           <button
             onClick={handleRun}
             disabled={running}
-            className="mt-4 w-full rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-500 py-3 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
+            className="mt-4 w-full rounded-2xl bg-gradient-to-l from-emerald-800 to-teal-700 py-3 font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
           >
             {running ? (pct !== null && etl.status === 'running' ? `ה-ETL רץ… ${pct}%` : 'ה-ETL רץ…') : 'הרץ ETL עכשיו'}
           </button>
 
-          {msg && <p className="mt-3 rounded-xl bg-emerald-50 p-2 text-center text-sm text-emerald-700">{msg}</p>}
-          {err && <p className="mt-3 rounded-xl bg-rose-50 p-2 text-center text-sm text-rose-600">{err}</p>}
+          {msg && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-2 text-center text-sm text-emerald-800">{msg}</p>}
+          {err && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-2 text-center text-sm text-rose-700">{err}</p>}
 
           {etl && (etl.status !== 'idle' || running) && (
-            <div className="mt-4 rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
+            <div className="mt-4 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
               <div className="flex items-center justify-between">
                 <span>
                   סטטוס: <span className={`font-semibold ${statusMeta.color}`}>{statusMeta.label}</span>
@@ -193,7 +199,7 @@ function Dashboard({ token, onLogout }) {
                 {pct !== null && running && <span className="font-bold text-slate-600">{pct}%</span>}
               </div>
 
-              {etl.phase && running && <div className="mt-1 text-slate-400">{etl.phase}</div>}
+              {etl.phase && running && <div className="mt-1 text-slate-600">{etl.phase}</div>}
 
               {pct !== null && (running || etl.status === 'success') && (
                 <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
@@ -211,10 +217,10 @@ function Dashboard({ token, onLogout }) {
               )}
 
               {etl.detail && (etl.status === 'failed' || etl.status === 'stale') && (
-                <div className="mt-1 text-rose-500">שגיאה: {etl.detail}</div>
+                <div className="mt-1 text-rose-700">שגיאה: {etl.detail}</div>
               )}
               {etl.detail && etl.status === 'success' && (
-                <div className="mt-1 text-emerald-600">{etl.detail}</div>
+                <div className="mt-1 text-emerald-800">{etl.detail}</div>
               )}
             </div>
           )}
@@ -223,7 +229,7 @@ function Dashboard({ token, onLogout }) {
         {/* Scheduler status */}
         <div className="animate-in rounded-3xl border border-slate-200/70 bg-white p-6 shadow-xl shadow-slate-900/5">
           <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800">⏰ מתזמן אוטומטי</h3>
-          <p className="mt-1 text-sm text-slate-400">הורדה מ-Kaggle והרצת ETL מתוזמנת.</p>
+          <p className="mt-1 text-sm text-slate-600">הורדה מ-Kaggle והרצת ETL מתוזמנת.</p>
           {sched ? (
             <dl className="mt-4 space-y-2 text-sm">
               <Row label="פעיל" value={sched.running ? 'כן ✅' : 'לא'} />
@@ -235,7 +241,7 @@ function Dashboard({ token, onLogout }) {
               />
             </dl>
           ) : (
-            <p className="mt-4 text-sm text-slate-400">טוען…</p>
+            <p className="mt-4 text-sm text-slate-600">טוען…</p>
           )}
         </div>
       </div>
@@ -250,21 +256,21 @@ function Dashboard({ token, onLogout }) {
                 <div className="flex items-center gap-2">
                   <span
                     className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold text-white ${
-                      j.status === 'success' ? 'bg-emerald-500'
-                      : j.status === 'failed' ? 'bg-rose-500'
-                      : 'bg-amber-500'
+                      j.status === 'success' ? 'bg-emerald-700'
+                      : j.status === 'failed' ? 'bg-rose-700'
+                      : 'bg-amber-700'
                     }`}
                   >
                     {j.status === 'success' ? 'הצליח' : j.status === 'failed' ? 'נכשל' : `${j.progress}%`}
                   </span>
                   <span className="font-medium text-slate-700">ריצה #{j.id}</span>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-600">
                     {j.source === 'github' ? 'GitHub Actions' : j.source} · {j.is_full ? 'קטלוג מלא' : 'snapshot'}
                   </span>
                 </div>
-                <div className="text-xs text-slate-400">
+                <div className="text-xs text-slate-600">
                   {j.started_at ? j.started_at.replace('T', ' ').slice(0, 16) : '—'}
-                  {j.detail && <span className="mr-2 text-slate-500"> · {j.detail}</span>}
+                  {j.detail && <span className="mr-2 text-slate-600"> · {j.detail}</span>}
                 </div>
               </li>
             ))}
@@ -278,7 +284,7 @@ function Dashboard({ token, onLogout }) {
 function Row({ label, value }) {
   return (
     <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-      <dt className="text-slate-400">{label}</dt>
+      <dt className="text-slate-600">{label}</dt>
       <dd className="font-medium text-slate-700">{value}</dd>
     </div>
   )

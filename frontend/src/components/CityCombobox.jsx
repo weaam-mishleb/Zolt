@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { MapPin, X } from 'lucide-react'
 
 /**
@@ -9,6 +9,8 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '�
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const boxRef = useRef(null)
+  const listRef = useRef(null)
+  const listId = useId()
 
   useEffect(() => setQuery(value || ''), [value])
 
@@ -35,10 +37,20 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '�
     if (exact && exact !== value) select(exact)
   }
 
+  const showList = open && filtered.length > 0
+
+  // The keyboard moves through a list that is longer than its box.
+  useEffect(() => {
+    if (showList) listRef.current.children[highlight]?.scrollIntoView({ block: 'nearest' })
+  }, [showList, highlight])
+
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      setOpen(true)
       e.preventDefault()
+      if (!open) {
+        setOpen(true)
+        return
+      }
       setHighlight((h) => {
         const next = e.key === 'ArrowDown' ? h + 1 : h - 1
         return Math.max(0, Math.min(next, filtered.length - 1))
@@ -46,7 +58,8 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '�
     } else if (e.key === 'Enter' && (exact || (open && filtered[highlight]))) {
       e.preventDefault()
       select(exact || filtered[highlight])
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && open) {
+      e.stopPropagation() // closes the list, not the sheet it is in
       setOpen(false)
     }
   }
@@ -74,11 +87,17 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '�
         id={inputId}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        onBlur={commitExact}
+        onBlur={() => {
+          commitExact()
+          setOpen(false)
+        }}
         aria-label="עיר להשוואה"
         placeholder={placeholder}
         role="combobox"
-        aria-expanded={open}
+        aria-autocomplete="list"
+        aria-expanded={showList}
+        aria-controls={showList ? listId : undefined}
+        aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
         autoComplete="off"
         className="w-full rounded-[10px] border border-line bg-white py-2.5 pr-9 pl-9 text-ink outline-none transition placeholder:text-mute focus:border-ink focus:shadow-[0_0_0_3px_rgba(22,33,62,0.1)] focus-visible:outline-none"
       />
@@ -97,27 +116,43 @@ export default function CityCombobox({ cities, value, onChange, placeholder = '�
         </button>
       )}
 
-      {open && (filtered.length > 0 || term) && (
-        <ul className="absolute z-30 mt-1.5 max-h-64 w-full overflow-auto rounded-[10px] border border-line bg-white p-1 shadow-[0_18px_40px_-18px_rgba(22,33,62,0.35)]">
+      {showList && (
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label="ערים"
+          // Pressing an option must not take focus out of the field.
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute z-30 mt-1.5 max-h-64 w-full overflow-auto rounded-[10px] border border-line bg-white p-1 shadow-[0_18px_40px_-18px_rgba(22,33,62,0.35)]"
+        >
           {filtered.map((c, i) => (
-            <li key={c}>
-              <button
-                type="button"
-                onMouseEnter={() => setHighlight(i)}
-                onClick={() => select(c)}
-                className={`flex w-full items-center rounded-[8px] px-3 py-2 text-right text-sm transition-colors ${
-                  i === highlight ? 'bg-ink text-white' : 'text-ink hover:bg-wash'
-                }`}
-              >
-                {c}
-              </button>
+            <li
+              key={c}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === highlight}
+              onMouseEnter={() => setHighlight(i)}
+              onClick={() => select(c)}
+              className={`cursor-pointer rounded-[8px] px-3 py-2 text-right text-sm transition-colors ${
+                i === highlight ? 'bg-ink text-white' : 'text-ink'
+              }`}
+            >
+              {c}
             </li>
           ))}
-          {term && filtered.length === 0 && (
-            <li className="px-3 py-3 text-center text-sm text-mute">אין סניפים בעיר בשם "{term}"</li>
-          )}
         </ul>
       )}
+      <p
+        role="status"
+        className={
+          open && term && filtered.length === 0
+            ? 'absolute z-30 mt-1.5 w-full rounded-[10px] border border-line bg-white px-3 py-3 text-center text-sm text-mute shadow-[0_18px_40px_-18px_rgba(22,33,62,0.35)]'
+            : 'sr-only'
+        }
+      >
+        {open && term && filtered.length === 0 ? `אין סניפים בעיר בשם "${term}"` : ''}
+      </p>
     </div>
   )
 }

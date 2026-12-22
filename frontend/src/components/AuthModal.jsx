@@ -35,18 +35,17 @@ function AppleMark() {
 /**
  * A provider button.
  *
- * `disabled` is the unconfigured state: shown, greyed, with a reason. Hiding it
+ * `missing` is the unconfigured state: shown, greyed, with a reason. Hiding it
  * would be tidier but leaves no clue why an advertised sign-in method is
  * missing — and the backend answers 501 for the same reason, so the two halves
  * agree.
  */
-function ProviderButton({ children, mark, dark = false, disabled = false, onClick }) {
+function ProviderButton({ children, mark, dark = false, missing = false, onClick }) {
   return (
     <button
       type="button"
-      disabled={disabled}
+      disabled={missing}
       onClick={onClick}
-      title={disabled ? 'עדיין לא זמין — נדרשת הגדרת מפתחות אצל הספק' : undefined}
       className={`flex w-full items-center justify-center gap-2.5 rounded-full border py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
         dark
           ? 'border-ink bg-ink text-white hover:enabled:bg-ink'
@@ -55,6 +54,7 @@ function ProviderButton({ children, mark, dark = false, disabled = false, onClic
     >
       {mark}
       {children}
+      {missing && <span className="font-normal">(עדיין לא זמין)</span>}
     </button>
   )
 }
@@ -86,7 +86,7 @@ function GoogleButton({ onCredential, onError }) {
 
   if (!GOOGLE_CLIENT_ID || failed) {
     return (
-      <ProviderButton mark={<GoogleMark />} disabled>
+      <ProviderButton mark={<GoogleMark />} missing>
         המשך עם Google
       </ProviderButton>
     )
@@ -208,6 +208,7 @@ export default function AuthModal({
 
   async function submit(e) {
     e.preventDefault()
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -273,8 +274,8 @@ export default function AuthModal({
             <ProviderButton
               mark={<AppleMark />}
               dark
-              disabled={!APPLE_CLIENT_ID || busy}
-              onClick={handleApple}
+              missing={!APPLE_CLIENT_ID}
+              onClick={() => !busy && handleApple()}
             >
               המשך עם Apple
             </ProviderButton>
@@ -319,24 +320,25 @@ export default function AuthModal({
               // Tells a password manager which one to offer and which to save.
               autoComplete={isSignUp ? 'new-password' : 'current-password'}
               dir="ltr"
+              aria-describedby={isSignUp ? 'password-rule' : undefined}
             />
 
             {isSignUp && (
-              <p className="px-1 text-xs text-mute">
+              <p id="password-rule" className="px-1 text-xs text-mute">
                 לפחות 8 תווים. אות בעברית נחשבת כשניים, עד 72.
               </p>
             )}
 
             {error && (
-              <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-600">
+              <p role="alert" className="rounded-xl bg-alert-soft px-3 py-2 text-sm text-alert">
                 {error}
               </p>
             )}
 
             <button
               type="submit"
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-ink py-3.5 font-semibold text-white transition-colors hover:bg-ink-soft disabled:opacity-60"
+              aria-disabled={busy} // `disabled` would drop the keyboard while the server answers
+              className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-ink py-3.5 font-semibold text-white transition-colors hover:bg-ink-soft aria-disabled:opacity-60"
             >
               {busy && <Loader2 size={17} className="animate-spin" />}
               {isSignUp ? 'הרשמה' : 'התחברות'}

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BookmarkPlus, Minus, Plus, ShoppingBasket, X } from 'lucide-react'
 import CityCombobox from './CityCombobox.jsx'
 import ProductImage from './ProductImage.jsx'
+import { useFocusRescue } from '../hooks/useFocusRescue'
 
 /**
  * The basket: city, items, and the one button that matters.
@@ -32,9 +33,11 @@ export default function BasketSidebar({
   const count = items.reduce((sum, it) => sum + it.quantity, 0)
   const cityInputId = `city-input-${variant}`
   const sheet = variant === 'sheet'
+  const titleRef = useRef(null)
+  useFocusRescue(titleRef, items.length)
 
-  let cta = { label: `השוואת מחירים ב${city}`, onClick: onCompare, disabled: comparing }
-  if (comparing) cta = { label: 'משווה מחירים…', disabled: true }
+  let cta = { label: `השוואת מחירים ב${city}`, onClick: onCompare }
+  if (comparing) cta = { label: 'משווה מחירים…', busy: true }
   else if (!items.length) cta = { label: 'הוסיפו מוצרים כדי להשוות', disabled: true }
   else if (!city)
     cta = {
@@ -46,7 +49,7 @@ export default function BasketSidebar({
   const body = (
     <>
       <div className="mb-4 flex items-baseline justify-between">
-        <h2 className="text-lg font-bold">הסל שלי</h2>
+        <h2 ref={titleRef} tabIndex={-1} className="text-lg font-bold">הסל שלי</h2>
         <span className="num text-sm text-mute">
           {count === 0 ? 'ריק' : count === 1 ? 'פריט אחד' : `${count} פריטים`}
         </span>
@@ -65,7 +68,7 @@ export default function BasketSidebar({
       ) : (
         <ul className={`mt-4 divide-y divide-line border-y border-line px-0.5 ${sheet ? '' : 'max-h-[46vh] overflow-y-auto'}`}>
           {items.map(({ product, quantity }) => (
-            <li key={product.id} className="flex items-center gap-2.5 py-2">
+            <li key={product.id} className="flex flex-wrap items-center gap-2.5 py-2">
               <ProductImage
                 barcode={product.barcode}
                 name={product.name}
@@ -75,8 +78,8 @@ export default function BasketSidebar({
                 size="sm"
                 className="ring-1 ring-line"
               />
-              <span className="min-w-0 flex-1 text-sm leading-snug text-ink line-clamp-2">{product.name}</span>
-              <div className="flex shrink-0 items-center rounded-full border border-line bg-white">
+              <span className="min-w-[5.5rem] flex-1 break-words text-sm leading-snug text-ink">{product.name}</span>
+              <div className="ms-auto flex shrink-0 items-center rounded-full border border-line bg-white">
                 <button
                   type="button"
                   onClick={() => onDec(product.id)}
@@ -85,7 +88,7 @@ export default function BasketSidebar({
                 >
                   <Minus size={14} aria-hidden="true" />
                 </button>
-                <QuantityInput value={quantity} onChange={(n) => onSetQty(product.id, n)} />
+                <QuantityInput name={product.name} value={quantity} onChange={(n) => onSetQty(product.id, n)} />
                 <button
                   type="button"
                   onClick={() => onInc(product.id)}
@@ -112,7 +115,8 @@ export default function BasketSidebar({
         type="button"
         onClick={cta.onClick}
         disabled={cta.disabled}
-        className="mt-4 w-full rounded-[10px] bg-ink py-3.5 font-semibold text-white transition-colors hover:bg-ink-soft disabled:cursor-not-allowed disabled:bg-wash disabled:text-mute"
+        aria-disabled={cta.busy} // `disabled` would drop the keyboard from the button just pressed
+        className="mt-4 w-full rounded-[10px] bg-ink py-3.5 font-semibold text-white transition-colors hover:bg-ink-soft disabled:cursor-not-allowed disabled:bg-wash disabled:text-mute aria-disabled:cursor-not-allowed aria-disabled:bg-wash aria-disabled:text-mute"
       >
         {cta.label}
       </button>
@@ -125,9 +129,9 @@ export default function BasketSidebar({
           {onSaveCart ? (
             <button
               type="button"
-              onClick={onSaveCart}
-              disabled={savingCart}
-              className="flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 font-medium text-ink transition-colors hover:bg-wash disabled:opacity-50"
+              onClick={savingCart ? undefined : onSaveCart}
+              aria-disabled={savingCart}
+              className="flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 font-medium text-ink transition-colors hover:bg-wash aria-disabled:opacity-50"
             >
               <BookmarkPlus size={16} aria-hidden="true" />
               {savingCart ? 'שומר…' : 'שמירת הסל'}
@@ -161,7 +165,7 @@ export default function BasketSidebar({
  * while typing, and falls back to 1 on blur / invalid input. Stays in sync with
  * the +/- buttons via the `value` prop.
  */
-export function QuantityInput({ value, onChange }) {
+export function QuantityInput({ name, value, onChange }) {
   const [text, setText] = useState(String(value))
 
   useEffect(() => {
@@ -192,7 +196,7 @@ export function QuantityInput({ value, onChange }) {
       onChange={handleChange}
       onBlur={handleBlur}
       onFocus={(e) => e.target.select()}
-      aria-label="כמות"
+      aria-label={`כמות, ${name}`}
       className="num w-8 rounded-md bg-transparent text-center text-sm font-semibold text-ink outline-none transition focus:bg-wash"
     />
   )

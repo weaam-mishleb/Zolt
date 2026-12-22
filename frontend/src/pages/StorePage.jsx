@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Minus, Plus, Search, ShoppingBasket, X } from 'lucide-react'
 import { basketAtStore, getStore, searchStoreProducts } from '../api'
 import ChainLogo from '../components/ChainLogo.jsx'
@@ -9,6 +9,9 @@ import { BottomSheet } from '../components/MobileBasketBar.jsx'
 import { useDebounce } from '../hooks/useDebounce'
 import { chainName } from '../utils/chainName.js'
 import { storeLabel } from '../utils/storeLabel.js'
+import { announce } from '../lib/announce'
+import { usePageTitle } from '../hooks/usePageTitle'
+import { useFocusRescue } from '../hooks/useFocusRescue'
 
 /**
  * One branch: search what it sells at its own prices, and see what the whole
@@ -30,8 +33,17 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
   useEffect(() => {
     setStore(null)
     setStoreError(false)
-    getStore(storeId).then(setStore).catch(() => setStoreError(true))
+    getStore(storeId)
+      .then((s) => {
+        setStore(s)
+        announce(`${chainName(s.chain_id, s.chain_name)}, ${storeLabel(s)}`)
+      })
+      .catch(() => setStoreError(true))
   }, [storeId])
+
+  usePageTitle(
+    store ? `${chainName(store.chain_id, store.chain_name)}, ${storeLabel(store)}` : storeError ? 'הסניף לא נמצא' : null,
+  )
 
   // Re-price whenever the basket changes, after the taps settle.
   const items = useMemo(
@@ -62,7 +74,8 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
   if (storeError) {
     return (
       <div className="mx-auto w-full max-w-3xl flex-1 px-4 pt-10">
-        <p className="text-alert">הסניף הזה לא נמצא. ייתכן שהוא נסגר או שהרשת כבר לא מפרסמת את המחירים שלו.</p>
+        <h1 className="text-[1.9rem] font-light leading-tight">הסניף לא נמצא</h1>
+        <p role="alert" className="mt-2 text-alert">ייתכן שהוא נסגר או שהרשת כבר לא מפרסמת את המחירים שלו.</p>
         <button type="button" onClick={() => navigate('/chains')} className="mt-4 font-semibold text-ink underline">
           לכל הרשתות
         </button>
@@ -114,11 +127,11 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
               <span className="h-[52px] w-[78px] animate-pulse rounded-xl bg-white" />
             )}
             <div className="min-w-0">
-              <h1 className="truncate text-[1.9rem] font-light leading-tight tracking-[-0.01em] sm:text-[2.25rem]">
-                {store ? chainName(store.chain_id, store.chain_name) : ' '}
+              <h1 className="break-words text-[1.9rem] font-light leading-tight tracking-[-0.01em] sm:text-[2.25rem]">
+                {store ? chainName(store.chain_id, store.chain_name) : <span className="sr-only">טוען את הסניף…</span>}
               </h1>
               {store && (
-                <p className="truncate text-[0.9375rem] text-ink-soft">
+                <p className="break-words text-[0.9375rem] text-ink-soft">
                   {storeLabel(store)}
                   {store.address ? `, ${store.address}` : ''}
                   {store.city && !storeLabel(store).includes(store.city) ? `, ${store.city}` : ''}
@@ -149,8 +162,12 @@ export default function StorePage({ storeId, basket, isLg, navigate, onAdd, onIn
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold leading-tight">הסל בסניף הזה</span>
-              <span className="block truncate text-[0.8125rem] text-ink-soft">
-                {priced?.missing_count ? `${priced.missing_count} מוצרים לא נמכרים כאן` : 'הקישו לפירוט'}
+              <span className="block break-words text-[0.8125rem] text-ink-soft">
+                {!priced?.missing_count
+                  ? 'הקישו לפירוט'
+                  : priced.missing_count === 1
+                    ? 'מוצר אחד לא נמכר כאן'
+                    : `${priced.missing_count} מוצרים לא נמכרים כאן`}
               </span>
             </span>
             <span className="shrink-0 rounded-[8px] bg-tag px-3 py-1.5 shadow-[0_2px_0_var(--color-tag-deep)]">
@@ -195,7 +212,11 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
     setLoading(true)
     setError(false)
     searchStoreProducts(storeId, term, 20)
-      .then((r) => active && setResults(r))
+      .then((r) => {
+        if (!active) return
+        setResults(r)
+        announce(r.length === 0 ? 'הסניף לא מוכר מוצר בשם הזה' : r.length === 1 ? 'נמצא מוצר אחד' : `נמצאו ${r.length} מוצרים`)
+      })
       .catch(() => active && setError(true))
       .finally(() => active && setLoading(false))
     return () => {
@@ -228,7 +249,7 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
       {!results && !error && (
         <p className="mt-4 text-sm text-ink-soft">כל מוצר שמופיע כאן נמכר בסניף, במחיר שלו בסניף.</p>
       )}
-      {error && <p className="mt-4 text-sm text-alert">החיפוש נכשל. נסו שוב.</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-alert">החיפוש נכשל. נסו שוב.</p>}
       {results && results.length === 0 && <p className="mt-4 text-ink-soft">הסניף לא מוכר מוצר בשם הזה.</p>}
 
       {results && results.length > 0 && (
@@ -236,7 +257,7 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
           {results.map((p) => {
             const inBasket = basketQty[p.id]
             return (
-              <li key={p.id} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0 sm:px-4">
+              <li key={p.id} className="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0 sm:px-4">
                 <ProductImage
                   barcode={p.barcode}
                   name={p.name}
@@ -246,19 +267,19 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
                   size="sm"
                   className="ring-1 ring-line"
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium leading-snug line-clamp-2">{p.name}</span>
+                <span className="min-w-[6.5rem] flex-1">
+                  <span className="block break-words font-medium leading-snug">{p.name}</span>
                   <span className="flex flex-wrap gap-x-2.5 text-xs text-mute">
-                    {p.manufacturer && <span className="truncate">{p.manufacturer}</span>}
+                    {p.manufacturer && <span>{p.manufacturer}</span>}
                     {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
                     {p.is_weighted ? <span>לק״ג</span> : null}
                   </span>
                 </span>
-                <Price value={p.price} className="font-price shrink-0 text-[1.35rem] font-bold" agorotClassName="text-[0.5em] ms-[0.05em]" />
+                <Price value={p.price} className="font-price ms-auto shrink-0 text-[1.35rem] font-bold" agorotClassName="text-[0.5em] ms-[0.05em]" />
                 <button
                   type="button"
                   onClick={() => onAdd(p)}
-                  aria-label={inBasket ? `עוד ${p.name}` : `הוספת ${p.name} לסל`}
+                  aria-label={inBasket ? `בסל ${inBasket}, הוספת עוד ${p.name}` : `הוספה לסל: ${p.name}`}
                   className={`flex shrink-0 items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     inBasket ? 'border-ink bg-ink text-white hover:bg-ink-soft' : 'border-ink text-ink hover:bg-ink hover:text-white'
                   }`}
@@ -279,6 +300,8 @@ function StoreSearch({ storeId, basketQty, onAdd }) {
 function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec, onSetQty, onRemove, onCompareCity }) {
   const lineFor = Object.fromEntries((priced?.items ?? []).map((i) => [i.product_id, i]))
   const missing = new Set(priced?.missing_product_ids ?? [])
+  const titleRef = useRef(null)
+  useFocusRescue(titleRef, basket.length)
   const savings = (priced?.items ?? []).reduce(
     (s, i) => s + (i.original_line_total != null && i.line_total != null ? i.original_line_total - i.line_total : 0),
     0,
@@ -287,7 +310,7 @@ function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec,
   return (
     <div className="rounded-[var(--radius-card)] border border-line bg-white p-5">
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-lg font-bold">הסל בסניף הזה</h2>
+        <h2 ref={titleRef} tabIndex={-1} className="text-lg font-bold">הסל בסניף הזה</h2>
         <span className="num text-sm text-mute">{basket.length ? `${basket.length} מוצרים` : 'ריק'}</span>
       </div>
 
@@ -305,7 +328,7 @@ function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec,
               return (
                 <li key={product.id} className="py-2.5">
                   <div className="flex items-start gap-2">
-                    <span className={`min-w-0 flex-1 text-sm leading-snug line-clamp-2 ${absent ? 'text-mute' : ''}`}>{product.name}</span>
+                    <span className={`min-w-0 flex-1 break-words text-sm leading-snug ${absent ? 'text-mute' : ''}`}>{product.name}</span>
                     <span className="shrink-0 text-left text-sm">
                       {absent ? (
                         <span className="text-xs font-semibold text-alert">לא נמכר כאן</span>
@@ -313,7 +336,10 @@ function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec,
                         <>
                           <span className="num font-semibold">{ils.format(line.line_total)}</span>
                           {line.original_line_total != null && line.original_line_total > line.line_total && (
-                            <span className="num block text-xs text-mute line-through">{ils.format(line.original_line_total)}</span>
+                            <span className="num block text-xs text-mute line-through">
+                              <span className="sr-only">מחיר מקורי </span>
+                              {ils.format(line.original_line_total)}
+                            </span>
                           )}
                         </>
                       ) : (
@@ -331,7 +357,7 @@ function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec,
                       >
                         <Minus size={13} aria-hidden="true" />
                       </button>
-                      <QuantityInput value={quantity} onChange={(n) => onSetQty(product.id, n)} />
+                      <QuantityInput name={product.name} value={quantity} onChange={(n) => onSetQty(product.id, n)} />
                       <button
                         type="button"
                         onClick={() => onInc(product.id)}

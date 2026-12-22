@@ -24,6 +24,7 @@ export default function CategoryCarousel({ title, icon, products, onAdd, onShowM
         <button
           type="button"
           onClick={onShowMore}
+          aria-label={`הכל: ${title}`}
           className="ms-auto flex shrink-0 items-center gap-0.5 rounded-[8px] px-2 py-1 text-sm font-medium text-ink-soft transition-colors hover:bg-wash hover:text-ink"
         >
           הכל
@@ -40,7 +41,7 @@ export default function CategoryCarousel({ title, icon, products, onAdd, onShowM
             product={p}
             qty={basketQty[p.id] || 0}
             onAdd={onAdd}
-            className="snap-store-col w-[140px] shrink-0"
+            className="snap-store-col w-[8.75rem] shrink-0"
           />
         ))}
         {/* A trailing card as well as the header button: on a phone the thumb is
@@ -48,7 +49,8 @@ export default function CategoryCarousel({ title, icon, products, onAdd, onShowM
         <button
           type="button"
           onClick={onShowMore}
-          className="snap-store-col flex w-[140px] shrink-0 flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-line p-3 text-ink-soft transition-colors hover:bg-white hover:text-ink"
+          aria-label={`כל המחלקה: ${title}`}
+          className="snap-store-col flex w-[8.75rem] shrink-0 flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-line p-3 text-ink-soft transition-colors hover:bg-white hover:text-ink"
         >
           <span className="grid h-10 w-10 place-items-center rounded-full border border-line bg-white">
             <ChevronLeft size={18} aria-hidden="true" />

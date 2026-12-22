@@ -19,16 +19,16 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
       aria-label={`הסל הכי זול ב${city}`}
       className="tag-land relative overflow-hidden rounded-[var(--radius-tag)] bg-tag text-ink shadow-[0_2px_0_var(--color-tag-deep),0_0_0_1px_rgba(255,229,0,0.6),0_10px_44px_-6px_rgba(255,214,0,0.75)]"
     >
-      <p className="bg-ink px-4 py-1.5 text-[0.8125rem] font-semibold text-tag sm:px-5">
+      <h2 className="bg-ink px-4 py-1.5 text-[0.8125rem] font-semibold text-tag sm:px-5">
         הסל הכי זול ב{city}
-      </p>
+      </h2>
 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <ChainLogo chainId={winner.chain_id} name={chainName(winner.chain_id, winner.chain_name)} size={44} />
           <div className="min-w-0">
             <p className="text-lg font-bold leading-tight sm:text-xl">{chainName(winner.chain_id, winner.chain_name)}</p>
-            <p className="mt-0.5 truncate text-sm text-ink-soft">
+            <p className="mt-0.5 break-words text-sm text-ink-soft">
               {storeLabel(winner)}
               {winner.address ? `, ${winner.address}` : ''}
             </p>

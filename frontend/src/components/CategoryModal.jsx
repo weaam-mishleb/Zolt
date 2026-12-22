@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { getCategory } from '../api'
 import { X } from 'lucide-react'
 import ProductCard from './ProductCard.jsx'
+import { useModalFocus } from '../hooks/useModalFocus'
 
 /**
  * The expanded shelf: one category as a grid, up to 50 products.
@@ -14,6 +15,9 @@ import ProductCard from './ProductCard.jsx'
  */
 export default function CategoryModal({ slug, title, onClose, onAdd, basketQty = {} }) {
   const [products, setProducts] = useState(null)
+  const windowRef = useRef(null)
+  const panelRef = useRef(null)
+  useModalFocus(windowRef, panelRef, true)
 
   useEffect(() => {
     let cancelled = false
@@ -40,6 +44,7 @@ export default function CategoryModal({ slug, title, onClose, onAdd, basketQty =
 
   return (
     <div
+      ref={windowRef}
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 sm:items-center sm:p-6"
       onClick={onClose}
       role="dialog"
@@ -47,13 +52,15 @@ export default function CategoryModal({ slug, title, onClose, onAdd, basketQty =
       aria-label={title}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         // Bottom sheet on a phone, centred panel on a desktop — the same shape a
         // native app uses at each size.
-        className="sheet-up flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[18px] bg-page sm:rounded-[var(--radius-card)]"
+        className="sheet-up flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden outline-none rounded-t-[18px] bg-page sm:rounded-[var(--radius-card)]"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-5 py-3">
-          <h3 className="font-display text-[2.2rem] font-bold leading-none">{title}</h3>
+          <h2 className="font-display text-[2.2rem] font-bold leading-none">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -65,6 +72,9 @@ export default function CategoryModal({ slug, title, onClose, onAdd, basketQty =
         </header>
 
         <div className="scrollbar-hide pb-safe grow overflow-y-auto p-4 sm:p-5">
+          <p role="status" className="sr-only">
+            {products === null ? 'טוען מוצרים…' : `${products.length} מוצרים`}
+          </p>
           {products === null ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5" aria-hidden="true">
               {Array.from({ length: 10 }, (_, i) => (

@@ -5,7 +5,8 @@ import { Check, X, AlertTriangle } from 'lucide-react'
 // library, so this follows the house style: a hook that owns an array and a
 // component that renders it, wired together with plain props in App.
 
-const DEFAULT_MS = 2600
+// Long enough to read. An error says what to do next, so it stays longer.
+const DEFAULT_MS = { success: 5000, error: 10000 }
 
 /**
  * Toast queue.
@@ -29,7 +30,7 @@ export function useToasts() {
   }, [])
 
   const push = useCallback(
-    (message, { tone = 'success', detail = null, duration = DEFAULT_MS } = {}) => {
+    (message, { tone = 'success', detail = null, duration = DEFAULT_MS[tone] } = {}) => {
       const id = nextId.current++
       setToasts((prev) => {
         // Three is where a stack stops reading as feedback and starts reading
@@ -71,10 +72,11 @@ const TONES = {
  * owns the bottom-left corner.
  */
 export default function ToastStack({ toasts, onDismiss }) {
-  if (!toasts.length) return null
-
   return (
     <div
+      // Always on the page, even empty: a screen reader only reads out changes
+      // to a region it already knew about.
+      data-live
       // pointer-events-none on the container, auto on each toast: the stack sits
       // over the scanner viewfinder and must not swallow taps aimed at it.
       className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:top-6"
@@ -95,16 +97,16 @@ export default function ToastStack({ toasts, onDismiss }) {
               <Icon size={17} strokeWidth={3} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-ink">
+              <span className="block break-words text-sm font-semibold text-ink">
                 {t.message}
               </span>
               {t.detail && (
-                <span className={`block truncate text-xs ${tone.detail}`}>{t.detail}</span>
+                <span className={`block break-words text-xs ${tone.detail}`}>{t.detail}</span>
               )}
             </span>
             <button
               onClick={() => onDismiss(t.id)}
-              aria-label="סגירה"
+              aria-label="סגירת ההודעה"
               className="shrink-0 rounded-full p-1 text-mute transition hover:bg-wash hover:text-ink"
             >
               <X size={15} strokeWidth={2.5} />

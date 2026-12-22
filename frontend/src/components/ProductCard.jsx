@@ -24,11 +24,11 @@ export default function ProductCard({ product: p, qty = 0, onAdd, className = ''
       {/* Fixed height, not min-height: every card in a row must end at the same
           line or the shelf looks ragged. */}
       <p className="mt-2.5 line-clamp-2 h-9 text-[0.8125rem] font-medium leading-[1.15rem] text-ink">{p.name}</p>
-      <p className="mt-0.5 truncate text-[0.6875rem] text-mute">{p.manufacturer || ' '}</p>
+      <p className="mt-0.5 break-words text-[0.6875rem] text-mute">{p.manufacturer || ' '}</p>
       <button
         type="button"
         onClick={() => onAdd?.(p)}
-        aria-label={inBasket ? `עוד ${p.name} (בסל: ${qty})` : `הוספת ${p.name} לסל`}
+        aria-label={inBasket ? `בסל ${qty}, הוספת עוד ${p.name}` : `הוספה לסל: ${p.name}`}
         className={`mt-2.5 flex items-center justify-center gap-1 rounded-[8px] py-1.5 text-[0.8125rem] font-semibold transition-colors ${
           inBasket
             ? 'bg-ink text-white hover:bg-ink-soft'

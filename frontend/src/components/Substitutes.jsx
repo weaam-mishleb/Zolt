@@ -51,9 +51,9 @@ export default function Substitutes({ city, storeId = null, storeName = null, it
           const to = r.substitute
           return (
             <li key={r.product_id} className="px-4 py-3 sm:px-5">
-              <p className="flex items-center gap-1.5 text-[0.8125rem] text-mute">
+              <p className="flex items-baseline gap-1.5 text-[0.8125rem] text-mute">
                 <span>במקום</span>
-                <span className="truncate font-medium text-ink-soft">{from?.name ?? 'המוצר בסל'}</span>
+                <span className="min-w-0 break-words font-medium text-ink-soft">{from?.name ?? 'המוצר בסל'}</span>
                 {r.original_price != null && (
                   <Price value={r.original_price} className="shrink-0 text-[0.8125rem]" agorotClassName="text-[0.75em]" />
                 )}
@@ -68,7 +68,7 @@ export default function Substitutes({ city, storeId = null, storeName = null, it
                   className="ring-1 ring-line"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{to.name}</p>
+                  <p className="break-words text-sm font-semibold">{to.name}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Price value={r.price} className="text-[0.9375rem] font-bold" agorotClassName="text-[0.65em]" />
                     <span className="num rounded-[var(--radius-tag)] bg-tag px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink shadow-[inset_0_-1px_0_var(--color-tag-deep)]">
@@ -79,6 +79,7 @@ export default function Substitutes({ city, storeId = null, storeName = null, it
                 <button
                   type="button"
                   onClick={() => onSwap(r.product_id, to)}
+                  aria-label={`החלפה: ${from?.name ?? 'המוצר בסל'} ב־${to.name}`}
                   className="shrink-0 rounded-[8px] border border-ink px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
                 >
                   החלפה

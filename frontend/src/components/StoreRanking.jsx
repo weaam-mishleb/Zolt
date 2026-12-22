@@ -39,16 +39,16 @@ export default function StoreRanking({ stores, winnerStoreId, onSelect }) {
                   className={`num grid h-7 w-7 place-items-center rounded-full text-sm font-bold ${
                     isWinner ? 'bg-tag text-ink' : complete ? 'bg-wash text-ink-soft' : 'bg-alert-soft text-alert'
                   }`}
-                  aria-label={complete ? `מקום ${place}` : 'חסרים מוצרים'}
                 >
-                  {complete ? place : '!'}
+                  <span className="sr-only">{complete ? 'מקום ' : 'סכום חלקי'}</span>
+                  {complete ? place : <span aria-hidden="true">!</span>}
                 </span>
 
                 <span className="flex min-w-0 items-start gap-2.5">
                 <ChainLogo chainId={s.chain_id} name={chainName(s.chain_id, s.chain_name)} size={32} className="mt-0.5" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold leading-tight">{chainName(s.chain_id, s.chain_name)}</span>
-                  <span className="block truncate text-[0.8125rem] text-mute">
+                  <span className="block break-words font-semibold leading-tight">{chainName(s.chain_id, s.chain_name)}</span>
+                  <span className="block break-words text-[0.8125rem] text-mute">
                     {storeLabel(s)}
                     {s.address ? `, ${s.address}` : ''}
                   </span>
@@ -68,6 +68,7 @@ export default function StoreRanking({ stores, winnerStoreId, onSelect }) {
                     ) : s.pct_above_cheapest > 0 ? (
                       <span dir="ltr" className="num shrink-0 text-xs font-semibold text-alert">
                         +{s.pct_above_cheapest}%
+                        <span className="sr-only" dir="rtl"> יותר מהזול</span>
                       </span>
                     ) : null}
                   </span>

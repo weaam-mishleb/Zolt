@@ -3,9 +3,11 @@ import { ChevronLeft, Search } from 'lucide-react'
 import { getChains } from '../api'
 import ChainLogo from '../components/ChainLogo.jsx'
 import { chainName } from '../utils/chainName.js'
+import { usePageTitle } from '../hooks/usePageTitle'
 
 /** Every chain with a live branch, largest first. A tap opens the chain. */
 export default function ChainsPage({ navigate }) {
+  usePageTitle('כל הרשתות')
   const [chains, setChains] = useState(null)
   const [error, setError] = useState(false)
   const [filter, setFilter] = useState('')
@@ -45,7 +47,7 @@ export default function ChainsPage({ navigate }) {
         />
       </div>
 
-      {error && <p className="mt-8 text-alert">לא הצלחנו לטעון את הרשתות. נסו לרענן את הדף.</p>}
+      {error && <p role="alert" className="mt-8 text-alert">לא הצלחנו לטעון את הרשתות. נסו לרענן את הדף.</p>}
 
       {!chains && !error && (
         <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
@@ -69,7 +71,7 @@ export default function ChainsPage({ navigate }) {
               >
                 <ChainLogo chainId={c.chain_id} name={c.chain_name} size={40} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{chainName(c.chain_id, c.chain_name)}</span>
+                  <span className="block break-words font-semibold">{chainName(c.chain_id, c.chain_name)}</span>
                   <span className="num block text-sm text-mute">
                     {c.store_count === 1 ? 'סניף אחד' : `${c.store_count} סניפים`}
                     {c.city_count > 1 ? ` ב-${c.city_count} ערים` : ''}

@@ -62,7 +62,7 @@ export default function DiscoveryView({ onAdd, basketQty = {} }) {
             <div className="mb-3 h-6 w-44 animate-pulse rounded-[6px] bg-wash" />
             <div className="-mx-4 flex gap-3 overflow-hidden px-4">
               {[0, 1, 2, 3, 4].map((j) => (
-                <div key={j} className="h-[206px] w-[140px] shrink-0 animate-pulse rounded-[12px] bg-wash" />
+                <div key={j} className="h-[206px] w-[8.75rem] shrink-0 animate-pulse rounded-[12px] bg-wash" />
               ))}
             </div>
           </div>

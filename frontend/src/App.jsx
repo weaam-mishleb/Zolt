@@ -26,6 +26,11 @@ import { useAuth } from './hooks/useAuth'
 import CookieBanner from './components/CookieBanner.jsx'
 import { readConsent, saveConsent } from './lib/cookieConsent'
 import { scrollBehavior } from './lib/a11y'
+import { announce } from './lib/announce'
+import { usePageTitle } from './hooks/usePageTitle'
+import { useFocusRescue } from './hooks/useFocusRescue'
+import { storeLabel } from './utils/storeLabel.js'
+import { ils } from './components/Price.jsx'
 
 // The scanner pulls in ~1MB of decoder WASM. Nobody who never taps "scan"
 // should pay for it, so the whole subtree loads on first open.
@@ -42,6 +47,21 @@ export default function App() {
       return []
     }
   })
+
+  // The other pages name themselves; the chain and branch pages once loaded.
+  usePageTitle(route.name === 'home' ? 'Zolt · השוואת סלי קניות' : null)
+
+  // A new page starts at its heading for the keyboard and the screen reader
+  // too, not on a link that no longer exists.
+  const shownRoute = useRef(route)
+  useEffect(() => {
+    if (shownRoute.current === route) return
+    shownRoute.current = route
+    const h1 = document.querySelector('#main h1')
+    if (!h1) return
+    h1.tabIndex = -1
+    h1.focus({ preventScroll: true })
+  }, [route])
   const [cities, setCities] = useState([])
   const [city, setCity] = useState('')
 
@@ -358,7 +378,15 @@ export default function App() {
         .then((s) => current() && setSummary(s))
         .catch(() => current() && setSummary(null))
       const result = await compareBasket(city, items)
-      if (current()) setComparison(result)
+      if (current()) {
+        setComparison(result)
+        const best = result.stores.find((s) => s.store_id === result.winner_store_id)
+        announce(
+          best
+            ? `ההשוואה מוכנה. הסל הכי זול: ${chainName(best.chain_id, best.chain_name)}, ${storeLabel(best)}, ${ils.format(best.total)}`
+            : 'ההשוואה מוכנה. אף סניף בעיר לא מוכר את כל הסל.',
+        )
+      }
     } catch {
       if (current()) setCompareError('ההשוואה נכשלה — ודאו שהשרת פעיל ונסו שוב.')
     } finally {
@@ -367,6 +395,15 @@ export default function App() {
   }
 
   const basketCount = basket.reduce((n, it) => n + it.quantity, 0)
+  const saidCount = useRef(basketCount)
+  useEffect(() => {
+    if (saidCount.current === basketCount) return
+    saidCount.current = basketCount
+    announce(basketCount === 0 ? 'הסל ריק' : basketCount === 1 ? 'פריט אחד בסל' : `${basketCount} פריטים בסל`)
+  }, [basketCount])
+
+  // Swapping a product replaces the results that held the button.
+  useFocusRescue(resultsRef, comparing)
   const basketQty = Object.fromEntries(basket.map((it) => [it.product.id, it.quantity]))
   const compareItems = basket.map((it) => ({ product_id: it.product.id, quantity: it.quantity }))
 
@@ -462,13 +499,13 @@ export default function App() {
           </div>
         )}
 
-        <section ref={resultsRef} className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
+        <section ref={resultsRef} tabIndex={-1} aria-label="תוצאות ומוצרים" className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
           {comparing && (
             <CompareLoading city={city} />
           )}
 
           {compareError && !comparing && (
-            <div className="mt-8 rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-5 text-center text-alert">
+            <div role="alert" className="mt-8 rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-5 text-center text-alert">
               {compareError}
             </div>
           )}
@@ -614,6 +651,9 @@ export default function App() {
       />
 
       {askDialog}
+
+      {/* What lib/announce.js speaks through. */}
+      <div id="announcer" data-live role="status" className="sr-only" />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>

@@ -7,6 +7,8 @@ import { useEffect } from 'react'
  * Not a native `<dialog>`, as AskDialog is: a password manager draws its own
  * menu on the page, and the browser's top layer would cover it.
  *
+ * Anything marked `data-live` (messages, announcements) stays reachable.
+ *
  * @param {object}  windowRef the window's outermost element
  * @param {object}  panelRef  what receives focus; needs tabIndex={-1}
  * @param {boolean} open
@@ -15,12 +17,18 @@ export function useModalFocus(windowRef, panelRef, open) {
   useEffect(() => {
     if (!open) return
     const before = document.activeElement
-    const el = windowRef.current
-    const behind = [...el.parentElement.children].filter((c) => c !== el && !c.inert)
-    behind.forEach((c) => (c.inert = true))
+    // The window may sit deep in the page, so everything beside each of its
+    // ancestors is behind it too.
+    const behind = []
+    for (let el = windowRef.current; el.id !== 'root'; el = el.parentElement) {
+      for (const other of el.parentElement.children) {
+        if (other !== el && !other.inert && !other.matches('[data-live]')) behind.push(other)
+      }
+    }
+    behind.forEach((el) => (el.inert = true))
     panelRef.current.focus()
     return () => {
-      behind.forEach((c) => (c.inert = false))
+      behind.forEach((el) => (el.inert = false))
       if (before?.isConnected) before.focus()
     }
   }, [windowRef, panelRef, open])

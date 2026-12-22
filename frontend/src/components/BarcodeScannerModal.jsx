@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Barcode, CameraOff, Flashlight, Loader2, Lock, ShieldAlert, X } from 'lucide-react'
 import { ScannerStatus, useBarcodeScanner } from '../hooks/useBarcodeScanner'
+import { useModalFocus } from '../hooks/useModalFocus'
 
 // Every dead end gets its own copy. "Something went wrong" would cover all four
 // in a third of the code and leave the shopper with no idea whether to tap
@@ -51,6 +52,10 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
     },
   })
 
+  const windowRef = useRef(null)
+  const panelRef = useRef(null)
+  useModalFocus(windowRef, panelRef, open)
+
   // Escape closes, and the page behind must not scroll while the sheet is up —
   // on iOS a scrolling body under a fixed overlay drags the overlay with it.
   useEffect(() => {
@@ -71,18 +76,21 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
   const live = status === ScannerStatus.SCANNING || status === ScannerStatus.PAUSED
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+    <div ref={windowRef} className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
       <button
         aria-label="סגירת הסורק"
+        tabIndex={-1} // the X inside does the same
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-ink/70 backdrop-blur-sm"
       />
 
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="סריקת ברקוד"
-        className="animate-in relative flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-[18px]"
+        className="animate-in relative flex w-full max-w-md flex-col overflow-hidden outline-none rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-[18px]"
       >
         {/* Grab handle. Purely affordance — the sheet is not draggable, but its
             absence is the first thing that makes a bottom sheet feel like a web
@@ -115,7 +123,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
                 aria-label="פנס"
                 className={`rounded-xl p-2 transition ${
                   torchOn
-                    ? 'bg-amber-100 text-amber-600'
+                    ? 'bg-tag text-ink'
                     : 'text-mute hover:bg-line hover:text-ink-soft'
                 }`}
               >
@@ -149,7 +157,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
           {live && <Viewfinder paused={status === ScannerStatus.PAUSED} />}
 
           {status === ScannerStatus.STARTING && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-mute">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white">
               <Loader2 size={26} className="animate-spin" />
               <p className="text-sm">מפעיל את המצלמה…</p>
             </div>
@@ -157,11 +165,11 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
 
           {fallback && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-white/10 text-mute">
+              <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-white/10 text-white">
                 <fallback.icon size={24} />
               </span>
               <p className="font-semibold text-white">{fallback.title}</p>
-              <p className="text-sm leading-relaxed text-mute">{fallback.body}</p>
+              <p className="text-sm leading-relaxed text-white">{fallback.body}</p>
             </div>
           )}
         </div>
@@ -170,7 +178,7 @@ export default function BarcodeScannerModal({ open, onClose, onDetect, addedCoun
             scanning continues — and offer the way out, since the shopper is
             now the one who decides when the run is over. */}
         <div className="px-6 pb-5 text-center">
-          <p className="text-sm text-mute">
+          <p role="status" className="text-sm text-mute">
             {status === ScannerStatus.PAUSED
               ? 'רגע…'
               : live
