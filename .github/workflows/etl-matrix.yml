@@ -29,7 +29,7 @@ on:
         description: "Also load promotion files (true/false)"
         default: "true"
       dataset:
-        description: "Kaggle dataset id (owner/name) — leave empty for the default"
+        description: "Kaggle dataset id (owner/name, or owner/name/version for an earlier one) — leave empty for the default"
         default: ""
 
 permissions:

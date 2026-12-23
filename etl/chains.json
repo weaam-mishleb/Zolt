@@ -46,7 +46,7 @@
     { "slug": "fresh_market_and_super_dosh",  "name": "פרש מרקט / סופר דוש",       "enabled": false,
       "reason": "Upstream publishes no store file: fresh_market_and_super_dosh_store_file.json reports total_files=0 with had_errors=false on four consecutive scraper runs (2026-06-01/02). 80 MB of prices with nowhere to attach. No alternate source for this chain — unlike Mahsani HaShuk." },
     { "slug": "good_pharm",                   "name": "גוד פארם",                  "enabled": true },
-    { "slug": "het_cohen",                    "name": "ח. כהן",                    "enabled": true },
+    { "slug": "het_cohen_new_source",         "name": "ח. כהן",                    "enabled": true },
     { "slug": "meshmat_yosef_1",              "name": "משנת יוסף 1",               "enabled": true },
     { "slug": "meshmat_yosef_2",              "name": "משנת יוסף 2",               "enabled": true },
     { "slug": "polizer",                      "name": "פוליצר",                    "enabled": true },
