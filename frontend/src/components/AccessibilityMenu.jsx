@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Accessibility, Check, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Check, Minus, Plus, RotateCcw } from 'lucide-react'
 import { DEFAULTS, readSettings, saveSettings, TEXT_SIZES } from '../lib/a11y'
 
 const LABELS = {
@@ -62,9 +62,12 @@ export default function AccessibilityMenu({ navigate }) {
         aria-controls="a11y-menu"
         aria-label="תפריט נגישות"
         title="תפריט נגישות"
-        className="grid h-10 w-10 place-items-center rounded-full border border-line bg-white text-ink transition-colors hover:border-ink aria-expanded:border-ink aria-expanded:bg-wash"
+        className="grid h-10 w-10 place-items-center rounded-full bg-black text-white transition-colors hover:bg-neutral-800 aria-expanded:ring-2 aria-expanded:ring-ink aria-expanded:ring-offset-2"
       >
-        <Accessibility size={20} aria-hidden="true" />
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+          <circle cx="16" cy="5" r="3.4" />
+          <path d="M5 9Q16 11 27 9C29 8.6 29.8 11.5 27.5 12L20 13.5Q18.6 13.8 18.8 15.5L19.2 19L22.2 28C23 30.5 19.5 31.5 18.6 29.2L16 21.8L13.4 29.2C12.5 31.5 9 30.5 9.8 28L12.8 19L13.2 15.5Q13.4 13.8 12 13.5L4.5 12C2.2 11.5 3 8.6 5 9Z" />
+        </svg>
       </button>
 
       {open && (
