@@ -1,23 +1,6 @@
 /**
- * ProductImage — a designed tile for every product, with the real photo on top
- * when one exists.
- *
- * THE TILE IS ALWAYS THERE. It is a pure function of the product — no network,
- * nothing to fail — so every product renders identically on first paint in the
- * search dropdown, the cart and the comparison table.
- *
- * THE PHOTO IS AN UPGRADE LAYERED OVER IT, never a dependency. An earlier version
- * dropped photos because Open Food Facts covered 7% of our GTINs and patchy
- * coverage reads as broken. The image CDN of Rami Levy's online store is keyed
- * by plain barcode and covers far more — measured on the live catalogue: 39 of
- * the 40 most-stocked products, 13 of 40 random ones. The photo starts invisible
- * and only fades in once it has actually loaded; a miss (the CDN answers 403) just
- * leaves the tile showing. So a product either has a photo or a designed tile,
- * and never a broken-image icon or a layout jump.
- *
- * Caveat, stated where the URL lives: these are the retailer's and the
- * manufacturers' photos, hot-linked without a licence. Fine for a portfolio demo;
- * a commercial launch needs a licensed catalogue (GS1 Israel) instead.
+ * ProductImage — render the local category tile on every surface.
+ * External product photos are paused pending permission for the source.
  *
  * Two signals carry the identity:
  *   HUE from the MANUFACTURER, so a brand becomes recognisable down a long list —
@@ -30,6 +13,8 @@
  */
 import { useMemo, useState } from 'react'
 
+const EXTERNAL_PRODUCT_PHOTOS_ENABLED = false
+
 /**
  * Photo URL for a barcode, or null when it cannot have one.
  *
@@ -38,6 +23,7 @@ import { useMemo, useState } from 'react'
  * in-store code; neither is in any catalogue, so asking would only buy a 403.
  */
 export function photoUrl(barcode) {
+  if (!EXTERNAL_PRODUCT_PHOTOS_ENABLED) return null
   const code = String(barcode || '')
   return /^\d{8,14}$/.test(code) ? `https://img.rami-levy.co.il/product/${code}/small.jpg` : null
 }
