@@ -412,7 +412,7 @@ def main() -> None:
             # back into the contention the scoping exists to avoid.
             print(
                 f"::error::cannot map chain '{slug}' to a chain_id — "
-                f"store_file_{slug}.csv is missing or empty",
+                f"its store and price files are missing or empty",
                 file=sys.stderr,
             )
             sys.exit(1)

@@ -111,20 +111,26 @@ def promo_file(data_dir: Path, slug: str, full: bool = False) -> Path:
 
 
 def chain_id_for(slug: str, data_dir: Path) -> str | None:
-    """Read the numeric chain id from the chain's own store file.
+    """Read the numeric chain id from the chain's own files.
 
-    The DB keys chains by the feed's numeric id, not by our slug, so the file is
-    the only authoritative bridge between the two. Lives here rather than in one
+    The DB keys chains by the feed's numeric id, not by our slug, so the files are
+    the only authoritative bridge between the two. The store file comes first; on
+    a day it is not published the price files carry the same id. Lives here rather than in one
     caller because both `scripts.dq_check` and `etl.canonical` need it to turn a
     matrix slug into something they can filter the database on.
     """
-    path = store_file(data_dir, slug)
-    if not path.exists():
-        return None
     csv.field_size_limit(10**9)
-    with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
-        for row in csv.DictReader(fh):
-            cid = (row.get("chainid") or "").strip()
-            if cid and cid.lower() not in {"none", "null", ""}:
-                return cid
+    for path in (
+        store_file(data_dir, slug),
+        price_file(data_dir, slug, full=True),
+        price_file(data_dir, slug),
+    ):
+        if not path.exists():
+            continue
+        with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
+            for row in csv.DictReader(fh):
+                cid = (row.get("chainid") or "").strip()
+                # City Market's price file opens with a row whose id is all zeros.
+                if cid.strip("0") and cid.lower() not in {"none", "null"}:
+                    return cid
     return None

@@ -103,7 +103,8 @@ def load_stores(data_dir: Path, chains: list[str], loader) -> dict[tuple[str, st
     for slug in chains:
         path = store_file(data_dir, slug)
         if not path.exists():
-            print(f"  ! missing store file: {path.name} — skipping {slug}", file=sys.stderr)
+            print(f"  ! missing store file: {path.name} — using the branches already saved "
+                  f"for {slug}", file=sys.stderr)
             continue
         count = 0
         # No fill_all here, unlike prices and promotions: in store files a blank is
@@ -317,6 +318,13 @@ def load_prices(
                       f"({time.time() - t_hist:.1f}s)")
 
         print(f"  · {slug:<10} rows={seen:<9} prices upserted={chain_prices}")
+        # Without a store file the branches come from the database. If none of them
+        # match, nothing was loaded, and the data-quality gate would not notice: it
+        # would count the old prices.
+        if loader is not None and seen and not chain_prices and not store_file(data_dir, slug).exists():
+            raise RuntimeError(
+                f"{slug}: no store file, and no price row matches a branch already saved"
+            )
         bytes_before += path.stat().st_size
 
     stats["products"] = len(product_ids)

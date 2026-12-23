@@ -28,7 +28,7 @@ from sqlalchemy import text
 # chain_id_for lives in etl.config because etl.canonical needs the same
 # slug → chain_id bridge; re-exported here so `scripts.dq_check.chain_id_for`
 # keeps working for existing callers and tests.
-from etl.config import DEFAULT_DATA_DIR, chain_id_for, store_file
+from etl.config import DEFAULT_DATA_DIR, chain_id_for
 
 # A chain with fewer prices than this almost certainly failed to load properly;
 # the smallest real chain in the feed carries thousands of rows.
@@ -74,7 +74,7 @@ def check_chain(engine, slug: str, data_dir: Path) -> list[str]:
     if cid is None:
         return [
             f"cannot determine chain_id for '{slug}' — "
-            f"{store_file(data_dir, slug).name} is missing or empty "
+            f"its store and price files are missing or empty "
             f"(did the download actually succeed?)"
         ]
 
