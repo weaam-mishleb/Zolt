@@ -313,6 +313,59 @@ def test_apple_id_tokens_are_rs256_not_es256(monkeypatch):
     assert identity.display_name is None
 
 
+def _apple_sign_in(monkeypatch, name=None, **claims):
+    import time
+
+    from backend.app.config import settings
+    from backend.app.services import oauth
+
+    monkeypatch.setattr(settings, "apple_client_id", "com.zolt.web")
+    now = int(time.time())
+    base = {
+        "iss": "https://appleid.apple.com",
+        "sub": "apple-sub-1",
+        "aud": "com.zolt.web",
+        "email": "relay@privaterelay.appleid.com",
+        "email_verified": "true",
+        "iat": now,
+        "exp": now + 3600,
+    }
+    token, public_key = _rsa_signed(base | claims)
+
+    class _Key:
+        key = public_key
+
+    monkeypatch.setattr(oauth._JWKS["apple"], "get_signing_key_from_jwt", lambda _t: _Key())
+    return client.post("/auth/oauth/apple", json={"id_token": token, "display_name": name})
+
+
+def test_apple_sign_in_keeps_the_name_it_gives_only_once(monkeypatch):
+    first = _apple_sign_in(monkeypatch, name="Noa Levi")
+    assert first.status_code == 200
+    me = client.get("/auth/me", headers=_bearer(first)).json()
+    assert me["display_name"] == "Noa Levi"
+    assert me["providers"] == ["apple"]
+
+    # Every later sign-in: no name, and possibly no address either.
+    again = client.get(
+        "/auth/me", headers=_bearer(_apple_sign_in(monkeypatch, email=None))
+    ).json()
+    assert again == me
+
+
+def test_apple_token_for_another_app_is_refused(monkeypatch):
+    assert _apple_sign_in(monkeypatch, aud="com.someone.else").status_code == 401
+
+
+def test_apple_joins_the_account_with_the_same_address(monkeypatch):
+    client.post("/auth/register", json=CREDS)
+    me = client.get(
+        "/auth/me", headers=_bearer(_apple_sign_in(monkeypatch, email=CREDS["email"]))
+    ).json()
+    assert me["email"] == CREDS["email"]
+    assert me["providers"] == ["apple"]
+
+
 def test_missing_algorithm_backend_is_a_503_not_a_401(google_configured, monkeypatch):
     """A broken deployment must not be reported as a bad token.
 

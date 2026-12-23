@@ -77,14 +77,25 @@ export async function renderGoogleButton(container, onCredential) {
 }
 
 /**
+ * Fetch Apple's SDK ahead of the click.
+ *
+ * Safari only lets a popup open straight from a tap. Fetching the script after
+ * the tap spends that permission on the download, and the popup is blocked.
+ */
+export function preloadApple() {
+  if (APPLE_CLIENT_ID) loadScript(APPLE_SRC).catch(() => {}) // the click tries again
+}
+
+/**
  * Open Apple's popup and resolve with the ID token.
  *
  * Apple, unlike Google, is happy to be driven from our own button.
  *
  * Note `redirectURI`: it is required even in popup mode and must EXACTLY match
- * a Return URL registered on the Services ID. Apple also rejects localhost
- * outright, so this cannot be exercised in local dev — it needs a deployed
- * https origin.
+ * a Return URL registered on the Services ID, which has to include a path. The
+ * popup answers this page directly, so nothing is ever served there. Apple also
+ * rejects localhost outright, so this cannot be exercised in local dev — it
+ * needs a deployed https origin.
  */
 export async function signInWithApple() {
   if (!APPLE_CLIENT_ID) throw new Error('no apple client id')
@@ -93,7 +104,7 @@ export async function signInWithApple() {
   window.AppleID.auth.init({
     clientId: APPLE_CLIENT_ID,
     scope: 'name email',
-    redirectURI: window.location.origin,
+    redirectURI: `${window.location.origin}/auth/apple`,
     usePopup: true,
   })
 
@@ -112,7 +123,13 @@ export async function signInWithApple() {
   return { idToken, displayName: displayName || null }
 }
 
-/** True when the shopper closed Apple's popup — not an error worth reporting. */
+/** True when the shopper closed Apple's popup, or opened a second one — not an error worth reporting. */
 export function isAppleCancellation(err) {
-  return err?.error === 'popup_closed_by_user' || err?.error === 'user_cancelled_authorize'
+  return ['popup_closed_by_user', 'user_cancelled_authorize', 'user_trigger_new_signin_flow'].includes(
+    err?.error,
+  )
+}
+
+export function isApplePopupBlocked(err) {
+  return err?.error === 'popup_blocked_by_browser'
 }

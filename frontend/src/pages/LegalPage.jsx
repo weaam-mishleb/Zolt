@@ -1,5 +1,6 @@
 import { usePageTitle } from '../hooks/usePageTitle'
 import { CONTACT_EMAIL, OWNER_NAME } from '../lib/contact'
+import { APPLE_CLIENT_ID } from '../lib/oauthProviders'
 
 // Bump when the wording of any page changes in substance.
 const UPDATED = '22 בדצמבר 2026'
@@ -99,6 +100,9 @@ function Privacy() {
           </li>
           <li>
             <bdi>Google</bdi> ו־<bdi>Apple</bdi>, אם בחרתם להיכנס דרכן. מ־<bdi>Google</bdi> נטענים גם הגופנים של האתר וכפתור הכניסה, ולכן היא מקבלת את כתובת ה־IP שלכם.
+            {APPLE_CLIENT_ID && (
+              <> גם <bdi>Apple</bdi> מקבלת אותה כשחלון ההתחברות נפתח, כי הקוד של כפתור הכניסה שלה נטען ממנה.</>
+            )}
           </li>
           <li>חלק מתמונות המוצרים נטענות מהאתר של רמי לוי, שמקבל את כתובת ה־IP שלכם כשהן מוצגות.</li>
         </List>

@@ -4,6 +4,8 @@ import {
   APPLE_CLIENT_ID,
   GOOGLE_CLIENT_ID,
   isAppleCancellation,
+  isApplePopupBlocked,
+  preloadApple,
   renderGoogleButton,
   signInWithApple,
 } from '../lib/oauthProviders'
@@ -48,7 +50,7 @@ function ProviderButton({ children, mark, dark = false, missing = false, onClick
       onClick={onClick}
       className={`flex w-full items-center justify-center gap-2.5 rounded-full border py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
         dark
-          ? 'border-ink bg-ink text-white hover:enabled:bg-ink'
+          ? 'border-black bg-black text-white' // Apple allows its button in black or white only
           : 'border-line bg-white text-ink hover:enabled:bg-wash'
       }`}
     >
@@ -162,6 +164,10 @@ export default function AuthModal({
     return () => document.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
+  useEffect(() => {
+    if (open) preloadApple()
+  }, [open])
+
   // Clear the password (and any error) when the sheet closes, so reopening
   // never shows the previous attempt still sitting in the field.
   useEffect(() => {
@@ -202,7 +208,11 @@ export default function AuthModal({
     } catch (err) {
       // Closing the popup is a decision, not a failure.
       if (isAppleCancellation(err)) return
-      setError('ההתחברות עם Apple נכשלה')
+      setError(
+        isApplePopupBlocked(err)
+          ? 'הדפדפן חסם את החלון של Apple. אשרו חלונות קופצים לאתר ונסו שוב.'
+          : 'ההתחברות עם Apple נכשלה. נסו שוב.',
+      )
     }
   }
 
