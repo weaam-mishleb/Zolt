@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, ScanBarcode, Search } from 'lucide-react'
 import { searchProducts } from '../api'
+import Price from './Price.jsx'
 import ProductImage from './ProductImage.jsx'
 import { useOpenFamily } from '../hooks/useOpenFamily'
 import { useDebounce } from '../hooks/useDebounce'
@@ -171,7 +172,13 @@ export default function SearchBar({ onAdd, onScanClick }) {
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block break-words font-medium text-ink group-hover:underline">{p.name}</span>
-                  <span className="flex flex-wrap gap-x-2.5 text-xs text-mute">
+                  <span className="flex flex-wrap items-center gap-x-2.5 text-xs text-mute">
+                    {p.price != null && (
+                      <span className="flex items-center gap-1 text-ink-soft">
+                        מ־
+                        <Price value={p.price} className="text-[0.9375rem] font-bold text-ink" agorotClassName="text-[0.65em]" />
+                      </span>
+                    )}
                     {p.manufacturer && <span>{p.manufacturer}</span>}
                     {sizeLabel(p) && <span className="num">{sizeLabel(p)}</span>}
                     {p.is_weighted ? <span>נמכר במשקל</span> : null}

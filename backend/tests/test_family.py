@@ -178,7 +178,7 @@ def test_endpoint(monkeypatch):
     assert client.get("/products/0/family").status_code == 422
 
 
-def test_search_tries_the_other_alphabet_only_when_empty(monkeypatch):
+def test_search_knows_the_other_alphabet():
     assert search._other_alphabet("מעדן pro") == "מעדן פרו"
     assert search._other_alphabet("לחם פרו") == "לחם pro"
     assert search._other_alphabet("חלב") is None

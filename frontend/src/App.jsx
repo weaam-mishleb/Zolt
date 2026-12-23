@@ -5,6 +5,7 @@ import SearchBar from './components/SearchBar.jsx'
 import BasketSidebar from './components/BasketSidebar.jsx'
 import ComparisonTable from './components/ComparisonTable.jsx'
 import DiscoveryView from './components/DiscoveryView.jsx'
+import ExampleBasket from './components/ExampleBasket.jsx'
 import CartBreakdown from './components/promotions/CartBreakdown.jsx'
 import ToastStack, { useToasts } from './components/Toast.jsx'
 import AuthModal from './components/AuthModal.jsx'
@@ -137,7 +138,9 @@ export default function App() {
     setConsentAgain(false)
   }
 
-  function addProduct(product) {
+  // The basket keeps the product, not the price beside it on the day it was added.
+  // eslint-disable-next-line no-unused-vars
+  function addProduct({ price, ...product }) {
     if (basket.length >= 50 && !basket.some((it) => it.product.id === product.id)) {
       pushToast('הסל מלא', { tone: 'error', detail: 'הסל מוגבל ל-50 מוצרים שונים' })
       return
@@ -357,6 +360,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recompare, basket])
 
+  // The example is offered only while the basket is empty, so nothing is lost.
+  function tryExample({ city: exampleCity, products }) {
+    setBasket(products.map((product) => ({ product, quantity: 1 })))
+    setCity(exampleCity)
+    setRecompare(true)
+    // The button is where the results open, usually below the top of the screen.
+    requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }))
+  }
+
   // From a branch page: compare the same basket across every branch in its city.
   function compareInCity(storeCity) {
     setCity(storeCity)
@@ -562,6 +574,9 @@ export default function App() {
           {/* Discovery stays up for the whole browsing session and is replaced
               only once there is a comparison to show, so adding a product never
               makes the shelves vanish under the tap that added it. */}
+          {!comparison && !comparing && !compareError && basket.length === 0 && (
+            <ExampleBasket onTry={tryExample} />
+          )}
           {!comparison && !comparing && !compareError && (
             <DiscoveryView onAdd={addProduct} basketQty={basketQty} />
           )}

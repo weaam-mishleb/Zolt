@@ -694,7 +694,9 @@ def _item_prices(
     return found
 
 
-def compare_basket(db: Session, city: str, items: list, *, store_id: int | None = None) -> dict:
+def compare_basket(
+    db: Session, city: str, items: list, *, store_id: int | None = None, limit: int | None = 10
+) -> dict:
     """Compare a basket with tiered product matching (per store, per item):
 
       Tier 1 — the exact submitted product_id, if the store carries it.
@@ -709,7 +711,8 @@ def compare_basket(db: Session, city: str, items: list, *, store_id: int | None 
 
     With `store_id` the same matching runs for that one branch only (the
     "my branch" view), whatever its city: the result holds that branch alone,
-    or no branch when it sells none of the items.
+    or no branch when it sells none of the items. `limit=None` returns every
+    branch instead of the ten worth showing.
     """
     empty = {
         "city": city,
@@ -772,4 +775,4 @@ def compare_basket(db: Session, city: str, items: list, *, store_id: int | None 
 
     from .promotions import apply_promotions   # local import avoids a cycle
 
-    return apply_promotions(db, result, limit=10, branch_ids=list(branches))
+    return apply_promotions(db, result, limit=limit, branch_ids=list(branches))

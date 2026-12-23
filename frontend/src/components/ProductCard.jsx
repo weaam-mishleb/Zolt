@@ -11,8 +11,9 @@ import { useOpenFamily } from '../hooks/useOpenFamily'
  * the basket the card says so, with the count, instead of offering "add" again
  * as if nothing had happened. Tapping still adds one more, the same as before.
  *
- * `onOpen` replaces what tapping the product does; `city` with `price` adds a
- * price line.
+ * `onOpen` replaces what tapping the product does. `price` is the lowest one in
+ * `city`, or in the whole country without a city (undefined while it loads: the
+ * line keeps its place, so nothing moves when the price arrives).
  */
 export default function ProductCard({ product: p, qty = 0, onAdd, onOpen, price, city, className = '' }) {
   const openFamily = useOpenFamily()
@@ -41,18 +42,16 @@ export default function ProductCard({ product: p, qty = 0, onAdd, onOpen, price,
           <span className="mt-1 text-[0.75rem] font-medium text-ink underline underline-offset-2">מוצרים דומים</span>
         )}
       </button>
-      {city && (
-        <p className="mt-1.5 flex min-h-5 items-center gap-1 text-[0.75rem] text-ink-soft">
-          {price != null ? (
-            <>
-              מ־
-              <Price value={price} className="text-[0.9375rem] font-bold text-ink" agorotClassName="text-[0.65em]" />
-            </>
-          ) : (
-            'אין מחיר בעיר'
-          )}
-        </p>
-      )}
+      <p className="mt-1.5 flex min-h-5 items-center gap-1 text-[0.75rem] text-ink-soft">
+        {price != null ? (
+          <>
+            מ־
+            <Price value={price} className="text-[0.9375rem] font-bold text-ink" agorotClassName="text-[0.65em]" />
+          </>
+        ) : (
+          city && 'אין מחיר בעיר'
+        )}
+      </p>
       <AddButton product={p} qty={qty} onAdd={onAdd} className="mt-2" />
     </article>
   )

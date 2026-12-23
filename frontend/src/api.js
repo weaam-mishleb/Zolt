@@ -102,6 +102,16 @@ export function getCategory(slug, limit = 50) {
   return httpWakeful(`/discovery/${encodeURIComponent(slug)}?limit=${limit}`)
 }
 
+// Ten everyday products and what they cost in the cheapest and dearest branch.
+export function getExample() {
+  return httpWakeful('/discovery/example')
+}
+
+/** { product id: lowest price in the country }, for up to 100 products. */
+export function getPrices(ids) {
+  return httpWakeful(`/products/prices?ids=${ids.join(',')}`)
+}
+
 // A product's other flavors and sizes, and similar products. With a city, each
 // carries its cheapest price there.
 export function getFamily(productId, city) {

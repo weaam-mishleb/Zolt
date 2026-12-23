@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { getDiscovery } from '../api'
 import CategoryCarousel from './CategoryCarousel.jsx'
 import CategoryModal from './CategoryModal.jsx'
+import { usePrices } from '../hooks/usePrices'
 
 /**
  * The eight discovery shelves.
@@ -40,6 +41,7 @@ const ICONS = {
 export default function DiscoveryView({ onAdd, basketQty = {} }) {
   const [categories, setCategories] = useState(null)
   const [expanded, setExpanded] = useState(null)
+  const prices = usePrices(categories?.flatMap((c) => c.products))
 
   useEffect(() => {
     let cancelled = false
@@ -62,7 +64,7 @@ export default function DiscoveryView({ onAdd, basketQty = {} }) {
             <div className="mb-3 h-6 w-44 animate-pulse rounded-[6px] bg-wash" />
             <div className="-mx-4 flex gap-3 overflow-hidden px-4">
               {[0, 1, 2, 3, 4].map((j) => (
-                <div key={j} className="h-[206px] w-[8.75rem] shrink-0 animate-pulse rounded-[12px] bg-wash" />
+                <div key={j} className="h-[17rem] w-[8.75rem] shrink-0 animate-pulse rounded-[12px] bg-wash" />
               ))}
             </div>
           </div>
@@ -75,13 +77,14 @@ export default function DiscoveryView({ onAdd, basketQty = {} }) {
   return (
     <div className="mt-10">
       <h2 className="font-display text-[2.6rem] font-bold leading-none">מה קונים השבוע?</h2>
-      <p className="mb-6 mt-1 text-sm text-ink-soft">המוצרים שנמכרים בהכי הרבה סניפים, לפי מחלקה</p>
+      <p className="mb-6 mt-1 text-sm text-ink-soft">המוצרים שנמכרים בהכי הרבה סניפים, והמחיר הכי נמוך של כל אחד בארץ</p>
       {categories.map((c) => (
         <CategoryCarousel
           key={c.slug}
           title={c.title}
           icon={ICONS[c.slug]}
           products={c.products}
+          prices={prices}
           onAdd={onAdd}
           basketQty={basketQty}
           onShowMore={() => setExpanded(c)}

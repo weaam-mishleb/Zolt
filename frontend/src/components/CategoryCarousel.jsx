@@ -13,7 +13,7 @@ import ProductCard from './ProductCard.jsx'
  * last card and jerks the swipe back, which is the same lesson the store columns
  * taught.
  */
-export default function CategoryCarousel({ title, icon, products, onAdd, onShowMore, basketQty = {} }) {
+export default function CategoryCarousel({ title, icon, products, onAdd, onShowMore, basketQty = {}, prices = {} }) {
   if (!products?.length) return null
 
   return (
@@ -33,12 +33,15 @@ export default function CategoryCarousel({ title, icon, products, onAdd, onShowM
       </header>
 
       {/* -mx-4 + px-4: the shelf bleeds to the screen edge so a card can sit
-          half-off it, which is what signals "this scrolls". */}
-      <div className="snap-stores scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+          half-off it, which is what signals "this scrolls". `relative`: the prices
+          hold text for screen readers that is positioned, and without it that
+          text would stretch the whole page sideways. */}
+      <div className="relative snap-stores scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
         {products.map((p) => (
           <ProductCard
             key={p.id}
             product={p}
+            price={prices[p.id]}
             qty={basketQty[p.id] || 0}
             onAdd={onAdd}
             className="snap-store-col w-[8.75rem] shrink-0"

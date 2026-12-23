@@ -339,7 +339,7 @@ def test_every_display_name_matches_a_configured_chain_name():
         # not what the product is. It used to be in the health rule and dragged
         # 419 measured products (14% of the shelf) in with it.
         ("רסק תפוחים ללא סוכר 680 גרם", "pantry"),
-        ("ופל בטעם לימון ללא סוכר 180 גרם", "pantry"),
+        ("ופל בטעם לימון ללא סוכר 180 גרם", "snacks"),
         ("עוגיות מן חיטה מלאה ללא סוכר 200 גר", "snacks"),
         ("שוופס מוחיטו ללא סוכר 1.5 ליטר", "drinks"),
         # a sugar-free product with a REAL health signal still belongs here
@@ -354,6 +354,28 @@ def test_every_display_name_matches_a_configured_chain_name():
         ("קוקה קולה 1.5 ליטר", "drinks"),
         ("נייר טואלט לוטוס 32 גלילים", "pharm"),
         ("אורז בסמטי 1 ק\"ג", "pantry"),
+        # the first word says what it is; flavor, scent and color do not
+        ("מנה חמה נודלס בטעם עוף - 70 גרם", "pantry"),
+        ("לחמניות המבורגר אמריקה - 6 יח׳", "pantry"),
+        ("אסם מרק עוף זך - 400 גרם", "pantry"),
+        ("נתחי פילה טונה בשמן זית סטארקיסט", "pantry"),
+        ("קינדר בואנו לבן - יחידה 1", "snacks"),
+        ("ביסלי פיצה - 70 גרם", "snacks"),
+        ("נישנושים שמנת בצל", "snacks"),
+        ("קרמבו וניל - 8 יחידות", "snacks"),
+        ("סוכר לבן בצנצנת - 1 ק״ג", "pantry"),
+        ("פסטה לזניה ברילה - 500 גרם", "pantry"),
+        ("פיניש - מלח למדיח - 2 ק\"ג", "pharm"),
+        ("שמפו כיף לשיער רגיל תפוח זרעי צ'יה", "pharm"),
+        ("תחליב רחצה פלמוליב חלב ודבש", "pharm"),
+        ("פיינט גלידת בן אנד ג׳ריס וניל", "frozen"),
+        ("מילקי בטעם וניל", "dairy"),
+        ("יוגורט חלבון גו בטעם קפה", "dairy"),
+        ("גיל 3% 200 מ״ל מהדרין - מחיר מפוקח", "dairy"),   # not 'ג׳ל'
+        ("מארז גולדסטאר שישייה - 330 מ״ל", "drinks"),
+        ("‫שניצל תירס טבעול", "frozen"),                   # opens with an invisible mark
+        ("סיגריות מרלבורו אדום", None),                    # tobacco has no shelf
+        ("❌שמפו ומרכך פינוק 2 ב- 1 לא לקלוט❌", None),     # the chain's own note
         ("קקאו לאפייה", "pantry"),               # cocoa POWDER is a pantry item
     ],
 )

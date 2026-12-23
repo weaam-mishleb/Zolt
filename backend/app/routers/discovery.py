@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..services import categories
+from ..services import categories, example
 from ..services.cache import TTLCache
 
 router = APIRouter(prefix="/discovery", tags=["discovery"])
@@ -41,6 +41,16 @@ def get_discovery(
     return Response(
         body, media_type="application/json", headers={"Cache-Control": "public, max-age=300"}
     )
+
+
+@router.get("/example", summary="A ready basket and what it costs, cheapest to dearest branch")
+def get_example(response: Response, db: Session = Depends(get_db)) -> dict | None:
+    """Ten everyday products compared in one city; null when there is not enough
+    data today to compare them honestly."""
+    found = example.example_basket(db)
+    if found:
+        response.headers["Cache-Control"] = "public, max-age=600"
+    return found
 
 
 @router.get("/{slug}", summary="One category, expanded")

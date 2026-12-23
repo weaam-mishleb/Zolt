@@ -5,6 +5,7 @@ import Price from './Price.jsx'
 import ProductCard, { AddButton } from './ProductCard.jsx'
 import ProductImage from './ProductImage.jsx'
 import { useModalFocus } from '../hooks/useModalFocus'
+import { usePrices } from '../hooks/usePrices'
 import { announce } from '../lib/announce'
 
 const FIRST_FLAVORS = 8
@@ -86,6 +87,10 @@ export default function ProductFamily({ product, city, onClose, onAdd, basketQty
   const similar = found ? found.similar.filter(match) : []
   const shownFlavors = allFlavors ? flavors : flavors.slice(0, FIRST_FLAVORS)
   const main = found ? found.product : current
+  // Without a city, the lowest price in the country.
+  const country = usePrices(city || !found ? null : [found.product, ...found.family, ...found.similar])
+  const priceOf = (p) => (city ? p.price : country[p.id])
+  const mainPrice = priceOf(main)
 
   function pick(f) {
     setFlavor(f)
@@ -105,7 +110,7 @@ export default function ProductFamily({ product, city, onClose, onAdd, basketQty
               qty={basketQty[p.id] || 0}
               onAdd={() => onAdd(plain(p))}
               onOpen={() => walk([...trail, plain(p)])}
-              price={p.price}
+              price={priceOf(p)}
               city={city}
             />
           ))}
@@ -164,11 +169,11 @@ export default function ProductFamily({ product, city, onClose, onAdd, basketQty
             <div className="min-w-[8rem] flex-1">
               <p id="family-title" className="break-words font-semibold leading-snug">{main.name}</p>
               {main.manufacturer && <p className="break-words text-xs text-mute">{main.manufacturer}</p>}
-              {main.price != null && (
+              {mainPrice != null && (
                 <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-ink-soft">
                   מ־
-                  <Price value={main.price} className="text-[0.9375rem] font-bold text-ink" agorotClassName="text-[0.65em]" />
-                  ב{city}
+                  <Price value={mainPrice} className="text-[0.9375rem] font-bold text-ink" agorotClassName="text-[0.65em]" />
+                  {city ? `ב${city}` : 'בסניף הכי זול בארץ'}
                 </p>
               )}
             </div>

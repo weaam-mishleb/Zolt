@@ -21,6 +21,10 @@ class ProductOut(BaseModel):
     availability: int | None = None      # branches carrying it (search ranking + UI)
 
 
+class ProductFound(ProductOut):
+    price: float | None = None           # lowest in the country
+
+
 class FamilyProduct(ProductOut):
     flavor: str | None = None            # as printed: 'קרם נוגט'
     flavors: list[str] = []              # what to filter by: ['נוגט']

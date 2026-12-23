@@ -4,24 +4,23 @@ The supermarket feed has no usable category field — what it has is a free-text
 name a supplier typed, so this is keyword matching over that name, and the whole
 design lives in the ORDER of the rules.
 
-WHY ORDER IS THE WHOLE THING
-----------------------------
-The categories overlap in Hebrew by construction:
+HOW A NAME IS READ
+------------------
+1. The FIRST WORDS usually say what a product is: "נודלס בטעם עוף" is noodles,
+   "לחמניות המבורגר" is bread, "קינדר בואנו לבן" is a snack. `LEADS` looks only
+   there, after a packaging word ("מארז", "שישיית") is skipped.
+2. FLAVOR AND SCENT are cut out before anything else is looked at: "בטעם עוף",
+   "בניחוח וניל", "עם דבש" describe a product and never decide its shelf.
+3. What is left goes through `CATEGORIES`, where the FIRST MATCH WINS:
 
     "חלב שקדים"          contains חלב   → would land in the dairy fridge
     "נקניקיות טבעוניות"   contains נקניק → would land in the butchery
-    "שוקולד ללא גלוטן"    contains שוקולד → would land in snacks
-    "פיצה קפואה"          contains פיצה  → both frozen and pantry look plausible
-    "בירה ללא אלכוהול"    contains בירה  → drinks, correctly
 
-So HEALTH is evaluated FIRST. A plant-based or gluten-free product is defined by
-that fact more than by what it imitates — a shopper looking for oat milk is
-shopping the vegan aisle, not the dairy fridge. FROZEN comes next for the same
-reason: frozen pizza is a freezer purchase before it is a pastry.
-
-Everything after that is ordered from most specific to most general, and PANTRY is
-deliberately last: it is the "dry goods" bucket that would otherwise swallow rice,
-pasta and tins that belong elsewhere.
+So HEALTH is evaluated before both, right after non-food. A plant-based or
+gluten-free product is defined by that fact more than by what it imitates: a
+shopper looking for oat milk is in the vegan aisle, not at the dairy fridge.
+FROZEN comes next for the same reason, and PANTRY is last: it would otherwise
+swallow rice, pasta and tins that belong elsewhere.
 
 Each rule is a single compiled alternation. Adding a keyword is a one-line change;
 adding a CATEGORY means deciding where in this list it wins, which is the part that
@@ -50,6 +49,85 @@ def _rule(*terms: str) -> re.Pattern:
     return re.compile(r"\b(?:" + "|".join(terms) + ")")
 
 
+# Said of the package, not of the product: skipped to find the first real word.
+_PACKAGING = re.compile(
+    r"^(?:[\W_]|\d|(?:מארז|מאגדת|מיני|פחית|פחיות|בקבוק|בקבוקי|זוג|שלישיית|רביעיית|רביעית|חמישיית"
+    r"|שישיית|ששיית|שישיה|שישייה|שמיניית|שמינייה|צנצנת|שקית|קופסת|חבילת|מולטיפק|מגה|חדש"
+    # Makers of many kinds of food, whose name says nothing about this one.
+    r"|אסם|עלית|תלמה|תנובה|טרה|שטראוס|יטבתה|נסטלה|מאסטר שף|עוף טוב|מאמא עוף|מעדנות|אנג.ל|ברמן|סוגת)\b)+"
+)
+
+# Flavor, scent, filling and side ingredients, with a second one joined by "ו".
+_FLAVOR = re.compile(
+    r"\b(?:ב?טעם(?: של)?|ב?טעמי|ב?ניחוח|ב?ריח|במילוי|ממולא\w*(?: ב\w+)?|מצופ\w*|בציפוי|ברוטב|בתוספת|עם)"
+    r"\s+(?:(?:קרם|ריבת|חמאת|אגוזי|פירות|עוגת|מרק)\s+)?[^\s|,-]+(?:\s+ו[^\s|,-]+)*"
+)
+
+
+def _lead(*terms: str) -> re.Pattern:
+    """Terms that decide only as the first words. "$" closes the word, and an
+    apostrophe stands for a geresh of any shape, or a missing one."""
+    return re.compile("|".join(
+        (t[:-1] + r"\b" if t.endswith("$") else t).replace("'", "['׳`’´]?") for t in terms
+    ))
+
+
+# What the name opens with. Checked before anything else, FIRST MATCH WINS.
+LEADS: list[tuple[str | None, re.Pattern]] = [
+    # Tobacco gets no shelf: advertising it is restricted by law in Israel.
+    (None, _lead(
+        "סיגר", "טבק", "מרלבורו", "ווינסטון", "וינסטון", "פרלמנט", "כאמל", "קאמל", "נקסט$", "אל אם$",
+        r"ל\.מ\b", "פאל מל", "אייקוס", "טרי$",
+    )),
+    # Names that open like another shelf's word.
+    ("snacks", _lead("קרם קרקר", "פיטנס קרקר", "פינוקיות", "ממרח נוטלה", "נוטלה", "קוביות מסטיק", "קוביות ספירמינט", "ספירמינט", "מלוח$", "גרעיני חמני", "גרעיני אבטיח", "גרעיני דלעת", "פתי בר", "חמצוצ")),
+    ("drinks", _lead("אקס אל", r"XL\b", "אקס-אל")),
+    ("pantry", _lead("השחר העולה", "אבקת אריסה", "קרם קוקוס", "קרם קוקונט", "ספריי שמן", "תרסיס שמן", "מגבת אצות", "לחם", "לחמני")),
+    ("dairy", _lead("משקה יוגורט", "אקטימל משקה", "שקיות שוקו", "קרם גבינ", "קרם פרש", "קרם ברולה")),
+    ("pharm", _lead(
+        "סנו$", "בדין", "ניקול", "קולגייט", "מרידול", "אורביטול", "סנסודיין", "פלמוליב", "פנטן", "דאב$",
+        "כיף$", "פינוק$", "הוואי", "וניש", "פיניש", "פיירי", "ריצפז", "קוטקס", "אולוויז", "אולווייז", "לילי$",
+        "קלינקס", "אריאל", "פרסיל", "ספיד סטיק", "אקס$", "ג'ילט", "ניוואה", "ד.ר פישר", "מקסימה", "טאצ", "פומפדור שמפו",
+        "KH", "TNX", "XPO", "טאנקס", "סוד$", "קרליין", "קרם", "תחליב", "ג'ל$", "ספריי$", "תרסיס", "מסיר", "מטליות", "מטלית", "מגבות", "מגבת", "טישו", "מפיות", "ממחטות", "מחית תינוק",
+        "משחת", "מי פה", "שטיפת פה", "מגן", "תחתונ", "כפפות", "שקיות$", "שקיות אשפה", "שקיות אוכל", "שקיות סנדוויץ", "נייר$", "נרות", "אבקת כביסה", "נוזל", "קפסולות כביסה", "קפסולות למדיח", "טבליות",
+        "סימילאק", "סימילק", "מטרנה", "נוטרילון", "מחית", "גרבר", "רקסונה", "קמיל בלו", "לייף$", "מברש", "סכיני", "טמפקס",
+        "מגבונ", "שמפו", "מרכך", "סבון", "אקונומיקה", "חיתול", "טיטול", "דאודורנט", "דאורדורנט", "ולווטה", "קולון$", "סנט מוריץ", "פולמוליב", "טמפונים", "טמפון", "ליידי$", r"O\.B", "K-300", "קוטל", "אבקת אריאל", "אדג'$", "תח' ", "אקוה פרש", "בלונס", "ה&ש", "האד אנד", "תחבוש", "אל סבון",
+    )),
+    ("health", _lead("טופו", "אלפרו", "אלטרנטיב", "קינואה", "זרעי צ'יה", "צ'יה$", "משקה סויה", "משקה שיבולת", "משקה שקדים", "סייטן", "טבעול")),
+    ("frozen", _lead(
+        "גלידה", "גלידת", "קרמיסימו", "טילון", "מגנום", "פיינט", "בן אנד ג", "בן &", "ארטיק", "שלגון", "קרטיב",
+        "קורנטו", "סולרו", "תפוגן", "טבעות בצל", "קריספי צ'יפס", "שקית קרח", "קרח$", "קסטה", "פיצה", "ג'חנון", "מלאווח", "מלוואח", "בורקס", "שניצל", "צ'יפס תפוגן", "רביולי", "טורטליני", "ניוקי",
+    )),
+    ("snacks", _lead(
+        "קינדר", "פררו", "מילקה", "לינדט", "לינדור", "לואקר", "בפלות", "ופל", "מנטוס", "אורביט", "טיק טק", "הריבו", "מאסט$", "אוראו",
+        "קרמבו", "עד חצות", "רבע לשבע", "ערגליות", "מיקס מעורב", "קרמוגית", "פופקו", "פריכונים", "מרסי$", "רפאלו", "מלטיזרס", "ביצת הפתעה", "ביצת קינדר", "הפי היפו", "שוקלד", "סנובון", "דגדג", "טים טאם", "אפיפי", "נאצ'וס", "גריסיני", "קורני$", "טורטית", "מקלות גומי", "פסק זמן", "בזוקה", "גומי$", "סימפוניה", "חיוכים", "נישנוש", "נשנוש", "פרינגלס", "דובונים", "ביסלי", "במבה", "צ'יטוס", "ציטוס", "דוריטוס", "אפרופו",
+        "תפוצ'יפס", "טעמי בייגלה", "עוגי", "עוגה", "עוגת", "עוגות", "חטיף", "חטיפי", "טבלת", "אנרג'י", "אצבעות שוקולד",
+        "קראנצוס", "סקיטלס", "טופיפי", "רושן", "שוקולד", "קליק", "כיפלי", "סניידרס", "פתית שיפון", "פתית$", "בונבוני", "מרשמלו", "סוכרי", "מסטיק",
+        "קרקר", "פריכיות", "וופל", "טוויקס", "סניקרס", "קיט קט", "קיטקט", "ציפס$", "לחמית",
+    )),
+    ("dairy", _lead(
+        "יוגורט", "אקטיביה", "בננה פקק", "מלבי", "החלב", "ריץ' קצפת", "קצפת", "מנצ'גו", "גיל$", "נטורינה", "בלובנד", "מזולה", "מוקה$", "גאודה", "מעדן", "מילקי", "דנונה", "יופלה", "אקטימל", "מולר", "גמדים", "דניאלה", "דני$", "גו$", r"GO\b", "שוקו$",
+        "גבינ", "קוטג", "בולגרית", "צפתית", "מוצרלה", "לאבנה", "לבנה$", "לבן$", "אשל$", "שמנת", "חמאה$", "חמאה מ", "חלב$", "ביצים", "ביצי$",
+        "גד$", "פטה$", "חלומי", "יורו", "ממרח חמאה", "מרגרינה", "יוגו", "פרוסות צ.?דר", "פילגד", "קשקבל", "פרמזן", "קשיו גבינה", "נפוליאון$",
+    )),
+    ("pantry", _lead(
+        "נודל", "שוקולית", "שקדי מרק", "עלי גפן", "פלפל שיפקה", "כרוב כבוש", "כוסמת", "גריסי", "קניידל", "לבבות דקל", "פטריות שמפינון", "מיוקטשופ", "קוקומן", "ברנפלקס", "תערובת", "טבסקו", "קוואקר", "אריסה", "ממתיק", "סיני מיניס", "סחלב", "חציל", "גוואקמולי", "כריות$", "פנקייק", "באן$", "נודלס", "מנה חמה", "מנת$", "מרק", "נמס בכוס", "קנור", "אבקת מרק", "אבקת אפי", "אבקת סוכר", "אבקת פודינג", "אבקת קקאו", "רוטב", "רטב", "פסטה", "ברילה", "אטריות", "פתיתי", "ספגטי",
+        "דגני", "קורנפלקס", "פיטנס$", "גרנולה", "שוגי", "כריות נוגט", "לחמי", "לחם", "חלה$", "חלות$", "פית", "טורטי", "בגט", "באגט", "בצק", "פודינג", "אינסטנט פודינג",
+        "טונה", "נתחי (?:פילה )?טונה", "סטארקיסט", "סרדינ", "חומוס", "טחינה", "סלט", "ממרח", "קונפיטור", "ריבת$", "ריבה$", "דבש$", "חמאת", "סילאן", "אורז", "קוסקוס", "קמח", "סוכר$",
+        "סוכרזית", "מלח$", "שמן", "חומץ", "קטשופ", "מיונז", "חרדל", "היינץ", "הלמנס", "יכין", "זיתים", "חרוזית", r"מלפפו[ןנ]\w* (?:חמוצ|במלח|בחומץ|כבוש)", "שמרית שמרים", "שעועית", "עדשים", "אפונה", "גרגרי", "תירס", "עלי טורטיה", "וניל$", "פירורי", "קרוטונים", "רסק", "תרכיז רימונים", "סוויטאנגו", "עגבניות (?:מרוסק|קצוצ|קוביות|חתוכ|שלמות|מיובש)",
+    )),
+    ("drinks", _lead(
+        "אייס$", "אייסקפה", "טורקי", "קורונה", "טובורג", "הייניקן", "סטלה", "קרלסברג", "גולדסטאר", "מכבי", "ויינשטפן", "תרכיז", "ויטמינצ'יק", "ארל גריי", "Fruit Water", "הגן הקסום", "אושן ספריי", "חליטת", "קברנה", "מרלו$", "ברקן", "תפוזים סחוט", "רזרב", "קפה", "נס$", "נס קפה", "נסקפה", "נמס$", "טסטר", "קפסולות", "תה$", "ויסוצקי", "מים$", "מי עדן", "נביעות", "מי נביעות", "סודה", "שוופס", "ספרינג", "פריגת", "תפוזינה", "פיוז", "פפסי",
+        "קולה$", "קוקה קולה", "ספרייט", "פאנטה", "סאפה", "קריסטל", "פרימור", "סירופ", "מיץ", "נקטר", "משקה", "בירה", "יין$", "וודקה", "וויסקי", "ויסקי", "בקרדי", "ערק", "ליקר", "ג'ין", "טקילה",
+        "נורדיק", "גטורייד", "פאוץ", "עלית טורקי", "סטארבקס", "מרטיני", "קאווה", "סן בנדטו", "סאן בנדטו",
+    )),
+    ("butchery", _lead(
+        "נקניק", "פסטרמה", "סלמי", "קבנוס", "סלמון", "עוף$", "הודו$", "בשר", "כרעי", "חזה", "פרגיות", "שוקי", "כבד", "המבורגר", "קבב", "פילה", "דג$", "דגי", "סנטה",
+        "זוגלובק", "טירת צבי", "יחיעם", "מאמא עוף נקניק", "פרוסות נקניק", "נורד", "קציצות", "אנטריקוט", "אנטרקוט", "צוואר", "טחון",
+    )),
+]
+
+
 # Evaluated top to bottom, FIRST MATCH WINS. The order is the design.
 CATEGORIES: list[tuple[str, str, re.Pattern]] = [
     # 1. Defined by what they ARE, not what they imitate. Oat milk is a vegan
@@ -65,13 +143,15 @@ CATEGORIES: list[tuple[str, str, re.Pattern]] = [
     #    the 50 it shows.
     ("health", "טבעוני, ללא גלוטן ובריאות", _rule(
         "טבעונ", "ללא גלוטן", "נטול גלוטן", "אורגני", "ויגן", "וויגן",
-        "ללא לקטוז", "נטול לקטוז", "דל נתרן",
+        "צמחוני", "ללא לקטוז", "נטול לקטוז", "דל נתרן",
         "משקה סויה", "משקה שקדים", "משקה שיבולת", "משקה אורז", "משקה קוקוס",
-        "טופו", "סייטן", "קינואה", "צ.יה", "סופרפוד", "חלבון צמחי",
+        # An ingredient is not a claim: a yogurt with chia is a yogurt. "קינואה"
+        # and "צ'יה" count in LEADS, when they are the product.
+        "טופו", "סייטן", "סופרפוד", "חלבון צמחי",
     )),
     # 2. The freezer is a section of the shop, so it beats what the item is made of.
     ("frozen", "קפואים וארוחות מהירות", _rule(
-        "קפוא", "גלידה", "ארטיק", "שלגון", "קרטיב",
+        "קפוא", "גלידה", "גלידת", "מגנום", "ארטיק", "שלגון", "קרטיב",
         "שניצל", "פיצה", "מלאווח", "ג.חנון", "לזניה", "ניוקי",
         "ארוחה מוכנה", "מוכן לאכילה", "במיקרוגל",
     )),
@@ -102,7 +182,7 @@ CATEGORIES: list[tuple[str, str, re.Pattern]] = [
         "מים מינרל", "סודה", "קולה", "ספרייט", "פאנטה", "שוופס",
         "מיץ", "נקטר", "משקה", "שתייה", "אנרגיה", "איזוטוני", "פריגת",
         "בירה", "יין", "וודקה", "ויסקי", "ערק", "טקילה", "רום", "ליקר", "אלכוהול",
-        "קפה", "נס קפה", "אספרסו", "קפסולות", "תה ",
+        "קפה", "נס קפה", "אספרסו", "קפסולות", r"תה\b",
     )),
     ("butchery", "קצביה ודגים", _rule(
         # Short roots need BOTH anchors or they match inside ordinary words:
@@ -117,9 +197,10 @@ CATEGORIES: list[tuple[str, str, re.Pattern]] = [
         r"דג\b", "דגים", "סלמון", "אמנון", "בורי", "לברק", "דניס", "מושט", "קצבי",
     )),
     ("dairy", "מקרר החלב", _rule(
-        "חלב", "גבינ", "קוטג", "יוגורט", "לבן", "אשל", "שמנת", "חמאה", "מעדן",
-        "ביצים", "ביצה", "מוצרלה", "צהובה", "בולגרית", "פטה", "לברנה",
-        "רוקפור", "קממבר", "דנונה", "יופלה", "תנובה", "טרה",
+        # Not the colours "לבן" and "צהובה": bleach and napkins come in white.
+        "חלב", "גבינ", "קוטג", "יוגורט", "שמנת", "חמאה", "מעדן",
+        "ביצים", "ביצה", "מוצרלה", "בולגרית", "פטה",
+        "רוקפור", "קממבר", "דנונה", "יופלה", "תנובה", "טרה", "גאודה", "אמנטל",
     )),
     # LAST: the dry-goods bucket would otherwise swallow half the shop.
     ("pantry", "מזווה ובישול", _rule(
@@ -139,22 +220,48 @@ CATEGORY_NAMES: dict[str, str] = {slug: label for slug, label, _ in CATEGORIES}
 CATEGORY_ORDER: list[str] = [slug for slug, _, _ in CATEGORIES]
 
 
+# Rows a chain never cleaned up: 'שמפו פינוק לא לקלוט', 'לא פעיל'.
+_DISCARDED = re.compile(r"לא לקלוט|לא פעיל|לא בשימוש|למחיקה")
+_INVISIBLE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def is_discarded(name: str | None) -> bool:
+    """The chain itself marked this row as not a product."""
+    return bool(_DISCARDED.search(name or ""))
+
+
 def categorize(name: str | None, manufacturer: str | None = None,
                unit_of_measure: str | None = None) -> str | None:
-    """First matching category slug, or None when nothing recognises the product.
+    """The category slug, or None when nothing recognises the product.
 
     None is a real answer, not a failure. Roughly a third of the catalogue is
     supplier shorthand that no keyword list should pretend to understand, and a
-    wrong bucket is worse than no bucket — it puts washing powder in the snack
+    wrong bucket is worse than no bucket: it puts washing powder in the snack
     carousel, which is the kind of thing a shopper notices immediately.
+
+    The manufacturer is asked only when the name says nothing: 'תנובה חלב' also
+    makes frozen vegetables.
     """
-    haystack = " ".join(part for part in (name, manufacturer, unit_of_measure) if part)
-    if not haystack.strip():
+    bare = _INVISIBLE.sub("", name or "").strip()
+    if is_discarded(bare):
         return None
-    for slug, _, pattern in CATEGORIES:
-        if pattern.search(haystack):
-            return slug
+    start = _PACKAGING.sub("", bare)
+    lead = next(((slug,) for slug, pattern in LEADS if pattern.match(start)), None)
+    if lead and lead[0] in (None, "pharm"):
+        return lead[0]
+    # What it is made without outranks what it is, for food.
+    if _HEALTH.search(bare):
+        return "health"
+    if lead:
+        return lead[0]
+    for part in (_FLAVOR.sub(" ", bare), " ".join(p for p in (manufacturer, unit_of_measure) if p)):
+        for slug, _, pattern in CATEGORIES:
+            if pattern.search(part):
+                return slug
     return None
+
+
+_HEALTH = next(pattern for slug, _, pattern in CATEGORIES if slug == "health")
 
 
 # Widely-stocked products first: `availability` is how many branches carry an item,
@@ -222,7 +329,7 @@ def _build_shelves(db: Session, *, pool: int = 4000) -> list[dict]:
         buckets[slug].append(
             {
                 "id": row["id"],
-                "name": (row["name"] or "").strip(),
+                "name": _INVISIBLE.sub("", row["name"] or "").strip(),
                 "barcode": row["barcode"],
                 "manufacturer": row["manufacturer"],
                 "unit_of_measure": row["unit_of_measure"],

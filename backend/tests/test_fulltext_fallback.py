@@ -111,7 +111,9 @@ def test_search_returns_like_results_when_fulltext_raises(monkeypatch):
             self.calls += 1
             if "MATCH" in str(stmt):
                 raise _db_error(ProgrammingError, 1235, "MATCH AGAINST not supported")
+            if "FROM prices" in str(stmt):
+                return _Result([{"item": 7, "chain_id": "1", "price": 4.5, "branches": 3}])
             return _Result([like_row])
 
     rows = search.search_products(_DB(), "במבה-tidb-fallback", limit=5)
-    assert [r["name"] for r in rows] == ["במבה אסם"]
+    assert [(r["name"], r["price"], r["availability"]) for r in rows] == [("במבה אסם", 4.5, 3)]

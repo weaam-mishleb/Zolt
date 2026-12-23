@@ -4,6 +4,7 @@ import { getCategory } from '../api'
 import { X } from 'lucide-react'
 import ProductCard from './ProductCard.jsx'
 import { useModalFocus } from '../hooks/useModalFocus'
+import { usePrices } from '../hooks/usePrices'
 
 /**
  * The expanded shelf: one category as a grid, up to 50 products.
@@ -15,6 +16,7 @@ import { useModalFocus } from '../hooks/useModalFocus'
  */
 export default function CategoryModal({ slug, title, onClose, onAdd, basketQty = {} }) {
   const [products, setProducts] = useState(null)
+  const prices = usePrices(products)
   const windowRef = useRef(null)
   const panelRef = useRef(null)
   useModalFocus(windowRef, panelRef, true)
@@ -72,13 +74,14 @@ export default function CategoryModal({ slug, title, onClose, onAdd, basketQty =
         </header>
 
         <div className="scrollbar-hide pb-safe grow overflow-y-auto p-4 sm:p-5">
+          <p className="mb-3 text-sm text-ink-soft">המחיר הוא הנמוך ביותר בארץ.</p>
           <p role="status" className="sr-only">
             {products === null ? 'טוען מוצרים…' : `${products.length} מוצרים`}
           </p>
           {products === null ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5" aria-hidden="true">
               {Array.from({ length: 10 }, (_, i) => (
-                <div key={i} className="h-[206px] animate-pulse rounded-[12px] bg-wash" />
+                <div key={i} className="h-[17rem] animate-pulse rounded-[12px] bg-wash" />
               ))}
             </div>
           ) : products.length === 0 ? (
@@ -86,7 +89,7 @@ export default function CategoryModal({ slug, title, onClose, onAdd, basketQty =
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
               {products.map((p) => (
-                <ProductCard key={p.id} product={p} qty={basketQty[p.id] || 0} onAdd={onAdd} />
+                <ProductCard key={p.id} product={p} price={prices[p.id]} qty={basketQty[p.id] || 0} onAdd={onAdd} />
               ))}
             </div>
           )}
