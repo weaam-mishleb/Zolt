@@ -62,7 +62,7 @@ export default function AccessibilityMenu({ navigate }) {
         aria-controls="a11y-menu"
         aria-label="תפריט נגישות"
         title="תפריט נגישות"
-        className="grid h-10 w-10 place-items-center rounded-full bg-black text-white transition-colors hover:bg-neutral-800 aria-expanded:ring-2 aria-expanded:ring-ink aria-expanded:ring-offset-2"
+        className="grid h-10 w-10 place-items-center rounded-full border border-white bg-black text-white transition-colors hover:bg-neutral-800 aria-expanded:ring-2 aria-expanded:ring-ink aria-expanded:ring-offset-2"
       >
         <svg width="32" height="32" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
           <circle cx="16" cy="5" r="3.4" />
