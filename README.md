@@ -6,7 +6,7 @@
 
 **Every Israeli supermarket chain that publishes prices · branch against branch · updated nightly**
 
-**[▶ Live demo: zolt-five.vercel.app](https://zolt-five.vercel.app)**
+**[▶ Live demo: zolt.co.il](https://zolt.co.il)**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
