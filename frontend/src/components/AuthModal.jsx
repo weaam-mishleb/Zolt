@@ -37,10 +37,8 @@ function AppleMark() {
 /**
  * A provider button.
  *
- * `missing` is the unconfigured state: shown, greyed, with a reason. Hiding it
- * would be tidier but leaves no clue why an advertised sign-in method is
- * missing — and the backend answers 501 for the same reason, so the two halves
- * agree.
+ * `missing`: shown, greyed, with a reason. For a button that should have worked,
+ * like Google's when an ad blocker stops its script.
  */
 function ProviderButton({ children, mark, dark = false, missing = false, onClick }) {
   return (
@@ -281,14 +279,11 @@ export default function AuthModal({
                 <p className="mt-1 text-center text-xs text-mute">נדרש כדי להיכנס עם Google</p>
               </div>
             )}
-            <ProviderButton
-              mark={<AppleMark />}
-              dark
-              missing={!APPLE_CLIENT_ID}
-              onClick={() => !busy && handleApple()}
-            >
-              המשך עם Apple
-            </ProviderButton>
+            {APPLE_CLIENT_ID && (
+              <ProviderButton mark={<AppleMark />} dark onClick={() => !busy && handleApple()}>
+                המשך עם Apple
+              </ProviderButton>
+            )}
           </div>
 
           <div className="my-5 flex items-center gap-3">
