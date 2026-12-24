@@ -1,6 +1,26 @@
 // Thin API client for the Zolt backend.
 const BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000'
 
+// Whether the database is closed (its monthly quota ran out). Trying again does
+// not help then, so the page says so instead of showing empty placeholders.
+// It stays set until the page is reloaded.
+let dataClosed = false
+const closedListeners = new Set()
+
+function reportClosed() {
+  if (dataClosed) return
+  dataClosed = true
+  closedListeners.forEach((notify) => notify())
+}
+
+export const dataStatus = {
+  subscribe(notify) {
+    closedListeners.add(notify)
+    return () => closedListeners.delete(notify)
+  },
+  isClosed: () => dataClosed,
+}
+
 async function http(path, options) {
   const res = await fetch(`${BASE}${path}`, {
     // `...options` FIRST, then headers. The other order looks equivalent and is
@@ -19,10 +39,10 @@ async function http(path, options) {
     // the shopper ("כתובת האימייל כבר רשומה"). Carry it so a form can show
     // that instead of inventing its own guess at what went wrong. Pydantic
     // sends `detail` as a list of field errors, so pull the first message.
-    err.detail = await res
-      .json()
-      .then((b) => (Array.isArray(b?.detail) ? b.detail[0]?.msg : b?.detail))
-      .catch(() => null)
+    const body = await res.json().catch(() => null)
+    err.detail = (Array.isArray(body?.detail) ? body.detail[0]?.msg : body?.detail) ?? null
+    err.closed = body?.code === 'database_closed'
+    if (err.closed) reportClosed()
     throw err
   }
   // 204 No Content has no body, and res.json() on one throws.
@@ -87,7 +107,7 @@ async function httpWakeful(path) {
     } catch (err) {
       // No status = network-level failure (sleeping instance); 502–504 = edge
       // still waiting on it. Anything else is a real answer — don't mask it.
-      const waking = err.status === undefined || [502, 503, 504].includes(err.status)
+      const waking = !err.closed && (err.status === undefined || [502, 503, 504].includes(err.status))
       if (!waking || attempt >= WAKE_DELAYS_MS.length) throw err
       await new Promise((r) => setTimeout(r, WAKE_DELAYS_MS[attempt]))
     }

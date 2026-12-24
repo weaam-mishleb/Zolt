@@ -48,6 +48,11 @@ class _DirectLoader:
     def __init__(self):
         self.prices, self.refreshed, self.staged, self.seen = [], None, False, None
 
+    def changed_products(self, rows):
+        return rows
+
+    changed_prices = changed_products
+
     def upsert_products(self, rows):
         pass
 

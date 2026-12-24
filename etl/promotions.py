@@ -30,7 +30,7 @@ from .config import (
     PROMOTION_WRITE_BATCH_SIZE,
     promo_file,
 )
-from .loader import Loader
+from .loader import Loader, fingerprint
 from .normalize import clean_str, norm_code, parse_dt, product_key
 from .promo_formats import EXTRACTORS, classify_reward, detect_family, purchase_limit
 
@@ -61,6 +61,21 @@ _PROMO_UPSERT = text(
         ends_at           = VALUES(ends_at)
     """
 )
+
+# The columns the upsert above overwrites, with each column's decimals.
+_PROMO_COMPARED = (
+    ("description", None), ("reward_kind", None), ("discount_rate", 3),
+    ("discount_amount", 2), ("discounted_price", 2), ("min_qty", 3), ("max_qty", 3),
+    ("min_basket_amount", 2), ("allow_stacking", 0), ("club_id", None),
+    ("starts_at", None), ("ends_at", None),
+)
+_SELECT_SAVED_PROMOS = text(
+    f"SELECT promo_id_src, {', '.join(c for c, _ in _PROMO_COMPARED)} "
+    "FROM promotions WHERE chain_id = :chain AND store_id = :store"
+)
+_SELECT_SAVED_LINKS = text(
+    "SELECT promotion_id, canonical_id, is_gift FROM promotion_items WHERE promotion_id IN :ids"
+).bindparams(bindparam("ids", expanding=True))
 
 _ITEM_UPSERT = text(
     "INSERT IGNORE INTO promotion_items (promotion_id, canonical_id, is_gift) "
@@ -155,6 +170,57 @@ def _retire_missing(engine, writer, seen: dict, slice_size: int = 500) -> int:
     return retired
 
 
+class _Saved:
+    """What the database already holds, so a load sends only what is new.
+
+    TiDB only: it bills every upsert, including one that changes nothing (see
+    etl/loader.py). Elsewhere everything passes through as before.
+    """
+
+    def __init__(self, writer):
+        self.writer = writer
+        self._branches: dict[tuple[str, int], dict[str, int]] = {}
+
+    def changed_headers(self, headers: list[dict]) -> list[dict]:
+        if not self.writer.is_tidb:
+            return headers
+        places = [p for _, p in _PROMO_COMPARED]
+        out = []
+        for h in headers:
+            branch = (h["chain_id"], h["store_id"])
+            saved = self._branches.get(branch)
+            if saved is None:
+                saved = self._branches[branch] = {
+                    src: fingerprint(values, places)
+                    for src, *values in self.writer._read(
+                        _SELECT_SAVED_PROMOS,
+                        {"chain": branch[0], "store": branch[1]},
+                        "saved promotions",
+                    )
+                }
+            now = fingerprint([h[c] for c, _ in _PROMO_COMPARED], places)
+            if saved.get(h["promo_id_src"]) != now:
+                saved[h["promo_id_src"]] = now
+                out.append(h)
+        return out
+
+    def new_links(self, links: list[dict], slice_size: int = 500) -> list[dict]:
+        if not self.writer.is_tidb:
+            return links
+        ids = sorted({x["promotion_id"] for x in links})
+        saved = {
+            (pid, cid, int(gift))
+            for i in range(0, len(ids), slice_size)
+            for pid, cid, gift in self.writer._read(
+                _SELECT_SAVED_LINKS, {"ids": ids[i : i + slice_size]}, "saved promotion items"
+            )
+        }
+        return [
+            x for x in links
+            if (x["promotion_id"], x["canonical_id"], int(x["is_gift"])) not in saved
+        ]
+
+
 class _CanonicalCache:
     """barcode → canonical_id, batched and memoized (misses cached too).
 
@@ -247,6 +313,7 @@ def load_chain(
     # links, which would retain locks/undo until the end and make one timeout
     # replay all of it.
     writer = Loader(engine, batch_size=write_batch_size)
+    saved = _Saved(writer)
     family, extract = None, None
     chain_promos = chain_links = 0
 
@@ -311,7 +378,7 @@ def load_chain(
         headers = [{k: v for k, v in p.items() if not k.startswith("_")} for p in promos]
         if not dry_run:
             writer.upsert_many(
-                _PROMO_UPSERT, headers, ("chain_id", "store_id", "promo_id_src"),
+                _PROMO_UPSERT, saved.changed_headers(headers), ("chain_id", "store_id", "promo_id_src"),
                 "promotions upsert",
             )
 
@@ -385,7 +452,7 @@ def load_chain(
         # ERROR, never the lock taken to detect it.
         if not dry_run:
             writer.upsert_many(
-                _ITEM_UPSERT, links, ("promotion_id", "canonical_id", "is_gift"),
+                _ITEM_UPSERT, saved.new_links(links), ("promotion_id", "canonical_id", "is_gift"),
                 "promotion_items upsert",
             )
 
@@ -400,7 +467,7 @@ def load_chain(
         stats["retired"] += retired
 
     print(f"    {slug:<12} promotions={chain_promos:<7} item links={chain_links:,} "
-          f"retired={retired:,}")
+          f"retired={retired:,} written: {writer.write_summary()}")
 
 
 def run(

@@ -204,6 +204,7 @@ def load_prices(
         # refresh needs them, and so does the price-history record below.
         touched: set[int] = set()
         stores_seen: set[int] = set()  # branches this chain's price file listed
+        chain_products: set[str] = set()  # barcodes, for the TiDB product update
         if loader is not None and not direct:
             from .loader import _PRICE_COLUMNS, _PRICES_STAGE_DDL
             loader.stage_begin("prices", _PRICES_STAGE_DDL, _PRICE_COLUMNS,
@@ -237,9 +238,21 @@ def load_prices(
                     if merged != previous:
                         product_attrs[barcode] = merged
                         changed.append(merged)
-                if changed:
-                    loader.upsert_products(changed)
                 missing = [b for b in products if b not in product_ids]
+                if direct:
+                    # Only products nobody has saved yet are written here: their
+                    # ids are needed now. The rest wait for the end of the chain,
+                    # because its branches spell names differently and writing
+                    # each spelling as it streams by rewrote a product many
+                    # times over, only to end where it began.
+                    if missing:
+                        product_ids.update(loader.load_product_ids(missing))
+                        missing = [b for b in missing if b not in product_ids]
+                        if missing:
+                            loader.upsert_products([product_attrs[b] for b in missing])
+                    chain_products.update(products)
+                elif changed:
+                    loader.upsert_products(changed)
                 if missing:
                     product_ids.update(loader.load_product_ids(missing))
             else:
@@ -271,7 +284,10 @@ def load_prices(
             if loader is not None and upserts:
                 touched.update(u["product_id"] for u in upserts)
                 if direct:
-                    loader.upsert_prices(upserts)
+                    changed_prices = loader.changed_prices(upserts)
+                    stats["prices_changed"] += len(changed_prices)
+                    if changed_prices:
+                        loader.upsert_prices(changed_prices)
                 else:
                     loader.stage_add(upserts, "prices upsert")
 
@@ -284,6 +300,9 @@ def load_prices(
         # End of the chain: one server-side merge, sliced into bounded
         # transactions. Nothing here crosses the WAN.
         if direct:
+            changed = loader.changed_products([product_attrs[b] for b in sorted(chain_products)])
+            if changed:
+                loader.upsert_products(changed)
             # Same denormalised `availability` as below, in bounded slices.
             loader.refresh_availability(touched)
         elif loader is not None:
@@ -317,7 +336,9 @@ def load_prices(
                 print(f"  · {slug:<10} price history rows written={written} "
                       f"({time.time() - t_hist:.1f}s)")
 
-        print(f"  · {slug:<10} rows={seen:<9} prices upserted={chain_prices}")
+        print(f"  · {slug:<10} rows={seen:<9} prices listed={chain_prices}")
+        if direct:
+            print(f"  · {slug:<10} new or changed prices written={stats['prices_changed']:,}")
         # Without a store file the branches come from the database. If none of them
         # match, nothing was loaded, and the data-quality gate would not notice: it
         # would count the old prices.

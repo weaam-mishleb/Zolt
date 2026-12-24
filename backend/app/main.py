@@ -1,18 +1,22 @@
 """Zolt FastAPI application entry point."""
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 import anyio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from . import scheduler
 from .config import settings
 from .db import engine
 from .routers import discovery, admin, auth, basket, carts, products, stores
+
+log = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
@@ -42,6 +46,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(request: Request, exc: OperationalError):
+    """The database cannot be reached: say so, instead of a bare 500.
+
+    An unhandled error is answered outside CORSMiddleware, without CORS headers,
+    so the browser reports a network failure. The site took that for a server
+    waking up and showed empty placeholders for a minute and a half.
+
+    `code` marks the case where trying again will not help: the hosting plan's
+    quota is used up and the database stays closed until it is raised or renewed.
+    """
+    log.error("database unavailable on %s: %s", request.url.path, exc.orig)
+    body = {"detail": "המחירים לא זמינים כרגע. נסו שוב מאוחר יותר."}
+    if "usage quota" in str(exc.orig).lower():
+        body["code"] = "database_closed"
+    return JSONResponse(status_code=503, content=body)
+
 
 app.include_router(discovery.router)
 app.include_router(products.router)

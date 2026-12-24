@@ -16,6 +16,7 @@ import random
 import sys
 import time
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection, Engine
@@ -158,6 +159,47 @@ _PRICE_UPDATE_COLUMNS = (
     "price", "unit_price", "allow_discount", "item_status", "price_update_time",
 )
 
+# ── What is already saved ───────────────────────────────────────────────────
+# TiDB Cloud bills every request, and an upsert is billed even when it changes
+# nothing: each row is looked up through a unique index and locked. A nightly
+# load repeats almost everything from the night before, and on 2026-12-24 that
+# used up the month's free quota and closed the database. Reading a branch back
+# in one scan is far cheaper, so only rows that differ are sent.
+
+# `price_update_time` is left out: nothing reads it, and some chains stamp a new
+# time on every row every day, which would make each row look changed.
+_PRICE_COMPARED = (("price", 2), ("unit_price", 2), ("allow_discount", 0), ("item_status", None))
+_PRODUCT_OPTIONAL = (
+    ("manufacturer", None), ("unit_qty", None), ("quantity", 3), ("unit_of_measure", None),
+)
+
+_SELECT_BRANCH_PRICES = text(
+    "SELECT product_id, price, unit_price, allow_discount, item_status "
+    "FROM prices WHERE store_id = :store"
+)
+_SELECT_SAVED_PRODUCTS = text(
+    "SELECT barcode, name, manufacturer, unit_qty, quantity, unit_of_measure, is_weighted "
+    "FROM products WHERE barcode IN :bcs"
+).bindparams(bindparam("bcs", expanding=True))
+
+
+def as_saved(value, places: int | None):
+    """`value` as its column would return it, so equal means "nothing to write".
+
+    `places` is the column's number of decimals, or None for text and dates.
+    """
+    if value is None or places is None:
+        return value
+    return Decimal(str(int(value) if isinstance(value, bool) else value)).quantize(
+        Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP
+    )
+
+
+def fingerprint(values, places) -> int:
+    """A 64-bit stand-in for a row: a big chain keeps 1.7M of them in memory."""
+    return hash(tuple(as_saved(v, p) for v, p in zip(values, places)))
+
+
 # Small inputs take the plain path — creating and dropping a table costs more
 # than the merge saves.
 _UPSERTS = {"prices": _PRICE_UPSERT}
@@ -234,6 +276,8 @@ class Loader:
         # current reports a number that belongs to all three.
         self.rows_written: Counter[str] = Counter()
         self._retries_total = 0
+        # store_id → {product_id: fingerprint}, filled on a branch's first row.
+        self._saved_prices: dict[int, dict[int, int]] = {}
 
     def _beat(self, what: str, force: bool = False) -> None:
         """Emit a throughput line at most every HEARTBEAT_SECONDS."""
@@ -514,6 +558,62 @@ class Loader:
     def upsert_prices(self, rows: list[dict]) -> None:
         """Direct upsert — used when not streaming through a staging session."""
         self._executemany(_PRICE_UPSERT, rows, ("product_id", "store_id"), "prices upsert")
+
+    def _read(self, stmt, params: dict, what: str) -> list:
+        def op():
+            with self.engine.connect() as conn:
+                return conn.execute(stmt, params).all()
+
+        return self._with_retry(op, what)
+
+    def changed_prices(self, rows: list[dict]) -> list[dict]:
+        """The rows whose price is new or differs from what is saved.
+
+        What is returned counts as saved from here on, so the caller must write
+        it. A failed write ends the chain's load, and the next one reads again.
+        """
+        places = [p for _, p in _PRICE_COMPARED]
+        out = []
+        for row in rows:
+            store = row["store_id"]
+            saved = self._saved_prices.get(store)
+            if saved is None:
+                saved = self._saved_prices[store] = {
+                    pid: fingerprint(values, places)
+                    for pid, *values in self._read(
+                        _SELECT_BRANCH_PRICES, {"store": store}, "saved prices"
+                    )
+                }
+            now = fingerprint([row[c] for c, _ in _PRICE_COMPARED], places)
+            if saved.get(row["product_id"]) != now:
+                saved[row["product_id"]] = now
+                out.append(row)
+        return out
+
+    def changed_products(self, rows: list[dict]) -> list[dict]:
+        """The products the upsert would really change.
+
+        Mirrors _PRODUCT_UPSERT: the name and the weighted flag are overwritten,
+        and an optional field that is missing here keeps its saved value.
+        """
+        saved = {}
+        for i in range(0, len(rows), self.batch_size):
+            chunk = [r["barcode"] for r in rows[i : i + self.batch_size]]
+            for r in self._read(_SELECT_SAVED_PRODUCTS, {"bcs": chunk}, "saved products"):
+                saved[r.barcode] = r
+
+        def differs(row: dict) -> bool:
+            old = saved.get(row["barcode"])
+            if old is None or old.name != row["name"]:
+                return True
+            if bool(old.is_weighted) != bool(row["is_weighted"]):
+                return True
+            return any(
+                row[c] is not None and as_saved(row[c], p) != as_saved(getattr(old, c), p)
+                for c, p in _PRODUCT_OPTIONAL
+            )
+
+        return [r for r in rows if differs(r)]
 
     def mark_stores_seen(self, store_ids, slice_size: int = 500) -> None:
         """Stamp `stores.last_seen_at` for the branches a chain's price file listed.

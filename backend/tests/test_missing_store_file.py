@@ -36,6 +36,8 @@ class _Loader:
 
     def upsert_stores(self, rows): assert rows == []
     def load_store_map(self): return self.saved
+    def changed_products(self, rows): return rows
+    def changed_prices(self, rows): return rows
     def upsert_products(self, rows): pass
     def load_product_ids(self, barcodes): return {b: i for i, b in enumerate(barcodes, 1)}
     def upsert_prices(self, rows): self.prices += rows

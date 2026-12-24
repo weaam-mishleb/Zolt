@@ -195,6 +195,11 @@ class _RecordingLoader:
         self.history_calls = []
         self.seen = None
 
+    def changed_products(self, rows):
+        return rows
+
+    changed_prices = changed_products
+
     def upsert_products(self, rows):
         pass
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { MapPin } from 'lucide-react'
 import Header from './components/Header.jsx'
 import SearchBar from './components/SearchBar.jsx'
@@ -22,7 +22,7 @@ import { useRoute } from './hooks/useRoute.js'
 import { chainName } from './utils/chainName.js'
 import { BottomSheet, MobileBasketBar } from './components/MobileBasketBar.jsx'
 import { useMediaQuery } from './hooks/useMediaQuery.js'
-import { basketSummary, compareBasket, deleteAccount, getCities, lookupBarcode, saveCart } from './api'
+import { basketSummary, compareBasket, dataStatus, deleteAccount, getCities, lookupBarcode, saveCart } from './api'
 import { gtinCandidates, isValidGtin } from './lib/gtin'
 import { useAuth } from './hooks/useAuth'
 import CookieBanner from './components/CookieBanner.jsx'
@@ -74,6 +74,7 @@ export default function App() {
   const resultsRef = useRef(null)
 
   const [comparison, setComparison] = useState(null)
+  const dataClosed = useSyncExternalStore(dataStatus.subscribe, dataStatus.isClosed)
   const [comparing, setComparing] = useState(false)
   const [compareError, setCompareError] = useState('')
 
@@ -405,8 +406,8 @@ export default function App() {
             : 'ההשוואה מוכנה. אף סניף בעיר לא מוכר את כל הסל.',
         )
       }
-    } catch {
-      if (current()) setCompareError('ההשוואה נכשלה — ודאו שהשרת פעיל ונסו שוב.')
+    } catch (err) {
+      if (current()) setCompareError(err.detail || 'ההשוואה נכשלה. נסו שוב בעוד רגע.')
     } finally {
       if (current()) setComparing(false)
     }
@@ -456,6 +457,14 @@ export default function App() {
       />
 
       <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+      {dataClosed && route.name !== 'legal' && (
+        <div className="mx-auto w-full max-w-6xl px-4 pt-6">
+          <div role="alert" className="rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-4 text-alert">
+            <p className="font-semibold">המחירים לא זמינים כרגע</p>
+            <p className="mt-1 text-sm">החיפוש וההשוואה יחזרו לעבוד כשהנתונים יהיו זמינים. הסל שלכם נשמר בדפדפן הזה.</p>
+          </div>
+        </div>
+      )}
       {/* Three explicitly-placed areas. The cart sits BETWEEN the search and the
           results in DOM order; from lg it moves into its own column spanning
           both rows, which is what lets it stay beside the results. Below lg it

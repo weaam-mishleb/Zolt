@@ -50,10 +50,11 @@ export default function SearchBar({ onAdd, onScanClick }) {
           data.length === 0 ? NONE : data.length === 1 ? 'נמצא מוצר אחד' : `נמצאו ${data.length} מוצרים, ברשימה מתחת לשדה`,
         )
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return
-        setError('לא ניתן להתחבר לשרת')
-        announce('לא ניתן להתחבר לשרת')
+        const message = err.detail || 'לא ניתן להתחבר לשרת'
+        setError(message)
+        announce(message)
         setResults([])
         setOpen(true)
       })
