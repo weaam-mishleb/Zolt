@@ -1,6 +1,6 @@
 /**
  * ProductImage — render the local category tile on every surface.
- * External product photos are paused pending permission for the source.
+ * Show the product photo over the tile when it loads successfully.
  *
  * Two signals carry the identity:
  *   HUE from the MANUFACTURER, so a brand becomes recognisable down a long list —
@@ -13,7 +13,7 @@
  */
 import { useMemo, useState } from 'react'
 
-const EXTERNAL_PRODUCT_PHOTOS_ENABLED = false
+const EXTERNAL_PRODUCT_PHOTOS_ENABLED = true
 
 /**
  * Photo URL for a barcode, or null when it cannot have one.
