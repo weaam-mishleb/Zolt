@@ -142,8 +142,12 @@ export function getCities() {
   return httpWakeful('/stores/cities')
 }
 
-export function compareBasket(city, items) {
-  return http('/basket/compare', { method: 'POST', body: JSON.stringify({ city, items }) })
+// `exactOnly`: only the very same barcode counts as the product.
+export function compareBasket(city, items, exactOnly = false) {
+  return http('/basket/compare', {
+    method: 'POST',
+    body: JSON.stringify({ city, items, exact_only: exactOnly }),
+  })
 }
 
 // For each basket line, an equivalent product that is clearly cheaper per unit
@@ -259,6 +263,9 @@ export function searchStoreProducts(storeId, q, limit = 12) {
 }
 
 /** The basket priced at one branch: same matching and promotions as compare. */
-export function basketAtStore(storeId, items) {
-  return http('/basket/store', { method: 'POST', body: JSON.stringify({ store_id: storeId, items }) })
+export function basketAtStore(storeId, items, exactOnly = false) {
+  return http('/basket/store', {
+    method: 'POST',
+    body: JSON.stringify({ store_id: storeId, items, exact_only: exactOnly }),
+  })
 }

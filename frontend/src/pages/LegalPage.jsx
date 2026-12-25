@@ -2,8 +2,6 @@ import { usePageTitle } from '../hooks/usePageTitle'
 import { CONTACT_EMAIL, OWNER_NAME } from '../lib/contact'
 import { APPLE_CLIENT_ID } from '../lib/oauthProviders'
 
-// Bump when the wording of any page changes in substance.
-const UPDATED = '22 בדצמבר 2026'
 
 function Section({ title, children }) {
   return (
@@ -166,6 +164,15 @@ function Terms() {
         </List>
       </Section>
 
+      <Section title="איך ההשוואה מחושבת">
+        <List>
+          <li>הדירוג כולל את כל הסניפים בעיר שיש לנו מחירים שלהם ומוכרים את כל הסל, מהזול ליקר, אחרי המבצעים שפתוחים לכולם. סניף שחסר בו מוצר מופיע בנפרד, עם סכום חלקי ובלי מקום בדירוג.</li>
+          <li>כשהמוצר עצמו לא נמכר בסניף, מחושב מוצר עם אותו שם וברקוד אחר, או מוצר דומה בשם ובגודל. ההתאמה אוטומטית ויכולה לטעות, ולכן היא מסומנת ליד המחיר. אפשר לבחור ״רק אותו ברקוד״.</li>
+          <li>הממוצע הארצי הוא אומדן: המחיר הממוצע של כל מוצר בסניפים שמוכרים אותו, לפני מבצעים. הוא מושווה למחיר הסל הזול לפני מבצעים.</li>
+          <li>התאריך ליד הדירוג הוא היום שבו המחירים נטענו לאתר.</li>
+        </List>
+      </Section>
+
       <Section title="מה Zolt לא עושה">
         <p>
           Zolt לא מוכר מוצרים, לא גובה תשלום ולא מייצג אף רשת. הקנייה היא ביניכם לבין החנות, והיא האחראית למחיר,
@@ -264,14 +271,15 @@ function Accessibility() {
   )
 }
 
+// Bump `updated` when the wording of a page changes in substance.
 export const LEGAL_PAGES = {
-  privacy: { title: 'מדיניות פרטיות', Body: Privacy },
-  terms: { title: 'תנאי שימוש', Body: Terms },
-  accessibility: { title: 'הצהרת נגישות', Body: Accessibility },
+  privacy: { title: 'מדיניות פרטיות', updated: '22 בדצמבר 2026', Body: Privacy },
+  terms: { title: 'תנאי שימוש', updated: '25 בדצמבר 2026', Body: Terms },
+  accessibility: { title: 'הצהרת נגישות', updated: '22 בדצמבר 2026', Body: Accessibility },
 }
 
 export default function LegalPage({ page }) {
-  const { title, Body } = LEGAL_PAGES[page]
+  const { title, updated, Body } = LEGAL_PAGES[page]
 
   usePageTitle(title)
 
@@ -279,7 +287,7 @@ export default function LegalPage({ page }) {
     <article className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-8">
       <div className="max-w-[68ch]">
         <h1 className="text-[2.25rem] font-light leading-[1.1] tracking-[-0.02em] sm:text-[3rem]">{title}</h1>
-        <p className="mt-2 text-sm text-mute">עודכן: {UPDATED}</p>
+        <p className="mt-2 text-sm text-mute">עודכן: {updated}</p>
         <Body />
       </div>
     </article>

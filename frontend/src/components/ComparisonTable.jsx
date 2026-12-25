@@ -1,7 +1,9 @@
 import { chainName } from '../utils/chainName.js'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { storeLabel } from '../utils/storeLabel.js'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
+import { basketAtStore } from '../api'
+import MatchNote from './MatchNote.jsx'
 import ProductImage from './ProductImage.jsx'
 import PromotionBadge, { promoLabel } from './promotions/PromotionBadge.jsx'
 import PromotionList from './promotions/PromotionList.jsx'
@@ -211,7 +213,19 @@ const stickyHead = `${STICKY} ${PRODUCT_COL} top-0 z-40 bg-page py-2.5 text-righ
 // which is also why the tint runs unbroken from the header down.
 const stickyBody = `${STICKY} ${PRODUCT_COL} z-30 bg-page py-2 text-right transition-colors duration-200 group-hover:bg-wash`
 
-function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
+// Its place among every complete branch in the city, not among the columns.
+const placeLabel = (s, completeCount) => (s.rank ? `מקום ${s.rank} מתוך ${completeCount}` : null)
+
+function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf, picked, completeCount }) {
+  // Bring the branch picked in the ranking into view. Moved by the distance
+  // between the two, which holds whichever way the browser counts RTL scrolling.
+  const scroller = useRef(null)
+  useEffect(() => {
+    const column = picked != null && scroller.current?.querySelector(`[data-store="${picked}"]`)
+    if (!column) return
+    const [box, col] = [scroller.current.getBoundingClientRect(), column.getBoundingClientRect()]
+    scroller.current.scrollLeft += col.left + col.width / 2 - (box.left + box.width / 2)
+  }, [picked, stores.length])
   const maps = Object.fromEntries(stores.map((s) => [s.store_id, itemsByProduct(s)]))
 
   return (
@@ -222,6 +236,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
     // the table vanishes. Suppressing auto-scroll here (no links inside) removes
     // the trigger entirely.
     <div
+      ref={scroller}
       onMouseDown={(e) => {
         if (e.button === 1) e.preventDefault()
       }}
@@ -243,7 +258,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
             {stores.map((s) => {
               const isWinner = s.store_id === winnerStoreId
               return (
-                <th key={s.store_id} scope="col" className={thClass(isWinner, !s.is_complete)}>
+                <th key={s.store_id} data-store={s.store_id} scope="col" className={thClass(isWinner, !s.is_complete)}>
                   {/* h-full resolves against the th's h-px (which the row then
                       stretches), giving `mt-auto` on the total real slack to
                       push into. */}
@@ -262,6 +277,9 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                     <span className="font-semibold text-ink">{chainName(s.chain_id, s.chain_name)}</span>
                     <span className="text-xs text-ink-soft">{storeLabel(s)}</span>
                     {s.address && <span className="text-[0.6875rem] text-mute">{s.address}</span>}
+                    {placeLabel(s, completeCount) && (
+                      <span className="num text-[0.6875rem] text-ink-soft">{placeLabel(s, completeCount)}</span>
+                    )}
                     {s.pct_above_cheapest > 0 && (
                       <span className="text-[0.6875rem] font-semibold text-alert">
                         <span dir="ltr" className="num">+{s.pct_above_cheapest}%</span> מהזול
@@ -331,6 +349,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
                   <td key={s.store_id} className={tdClass(isWinner)}>
                     <div className="flex flex-col items-center gap-1.5">
                       <LinePrice it={it} />
+                      <MatchNote item={it} />
                       {it?.available_promotion && (
                         <UpsellTag promo={it.available_promotion} />
                       )}
@@ -358,7 +377,7 @@ function ComparisonMatrix({ products, stores, winnerStoreId, qtyOf }) {
 // while swiping a viewport narrower than two columns; the pinned product column
 // then eats 176px of a 375px screen to repeat labels they just read. Here the
 // branch is picked once and the list answers "what does MY basket cost here".
-function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPick }) {
+function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPick, completeCount }) {
   // Derived, never stored: a new comparison replaces `stores` wholesale, and a
   // selection pointing at a branch no longer on screen falls through to the
   // winner, then the first branch, with no effect to keep in sync.
@@ -423,6 +442,9 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
               <p className="break-words text-base font-semibold">{chainName(selected.chain_id, selected.chain_name)}</p>
               <p className="break-words text-sm text-ink-soft">{storeLabel(selected)}</p>
               {selected.address && <p className="break-words text-xs text-mute">{selected.address}</p>}
+              {placeLabel(selected, completeCount) && (
+                <p className="num text-xs text-ink-soft">{placeLabel(selected, completeCount)}</p>
+              )}
             </div>
           </div>
           <div className="shrink-0 text-left">
@@ -462,6 +484,7 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
                 <ProductImage barcode={p.barcode} name={p.name} size="sm" className="ring-1 ring-line" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="break-words text-[0.8125rem] font-semibold leading-tight">{displayName(p)}</span>
+                  <MatchNote item={it} />
                   <QtyBadge qty={qtyOf[p.id]} />
                 </div>
                 <div className="num shrink-0 text-left text-sm font-semibold">
@@ -487,13 +510,50 @@ function MobileComparison({ products, stores, winnerStoreId, qtyOf, picked, onPi
   )
 }
 
+function ExactOnly({ checked, onChange }) {
+  return (
+    <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-right text-sm">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange?.(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-ink"
+      />
+      <span>
+        <span className="font-semibold">רק אותו ברקוד</span>
+        <span className="block text-[0.8125rem] text-mute">
+          אחרת, כשהמוצר עצמו לא נמכר בסניף, מחושב במקומו מוצר עם אותו שם או מוצר דומה, והוא מסומן. בפירות, בירקות
+          ובמוצרים במשקל לכל רשת יש קוד משלה, ולכן הם עלולים להופיע כחסרים.
+        </span>
+      </span>
+    </label>
+  )
+}
+
 /**
  * The comparison, top to bottom in the order a shopper reads it:
  * the winning tag (where to go), every branch ranked (by how much), then the
  * per-product breakdown (why), folded away until it is asked for.
+ *
+ * The server sends the lines of ten branches and only the totals of the rest;
+ * picking one of those in the ranking fetches its lines and adds its column.
  */
-export default function ComparisonTable({ result, nationalAverage = null, extras = null, children }) {
-  const { products, stores, winner_store_id, city } = result
+export default function ComparisonTable({
+  result,
+  nationalAverage = null,
+  exactOnly = false,
+  onExactOnly,
+  extras = null,
+  children,
+}) {
+  const { products, winner_store_id, city } = result
+  // A server from before the full ranking sends only `stores`, ranks included.
+  const ranking = result.ranking ?? result.stores
+  const completeCount = result.complete_store_count
+  const [added, setAdded] = useState([])
+  const [loadingId, setLoadingId] = useState(null)
+  const [loadError, setLoadError] = useState(false)
+  const stores = [...result.stores, ...added]
   // Tailwind's `md`. Below it the matrix is not rendered AT ALL rather than
   // hidden: 10 branches × 50 lines is ~500 cells a phone would never paint.
   const isDesktop = useMediaQuery('(min-width: 768px)')
@@ -506,21 +566,43 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
       <div className="animate-in mt-8 rounded-[var(--radius-card)] border border-line bg-white p-8 text-center">
         <h2 className="font-semibold">אין בעיר הזאת סניף שמוכר את מוצרי הסל</h2>
         <p className="mt-1 text-sm text-mute">בחרו עיר קרובה ונסו שוב.</p>
+        {exactOnly && <ExactOnly checked onChange={onExactOnly} />}
       </div>
     )
   }
 
   const winner = stores.find((s) => s.store_id === winner_store_id) || null
+  // The ranking is cheapest first, so this is the next chain's cheapest branch.
   const runnerUp = winner
-    ? stores.filter((s) => s.is_complete && s.store_id !== winner.store_id).sort((a, b) => a.total - b.total)[0]
+    ? ranking.find((s) => s.is_complete && s.chain_name !== winner.chain_name)
     : null
   const incompleteStores = stores.filter((s) => !s.is_complete)
   const productName = (id) => products.find((p) => p.id === id)?.name || `#${id}`
   const qtyOf = qtyByProduct(stores)
+  const selected = ranking.length > result.stores.length
+  const detailTitle = selected ? 'מחיר כל מוצר בסניפים נבחרים' : 'מחיר כל מוצר בכל סניף'
 
   // Tapping a branch in the ranking opens the breakdown at that branch, which on
   // a phone is the branch the per-product list then shows.
-  const openAt = (storeId) => {
+  const openAt = async (storeId) => {
+    setLoadError(false)
+    if (!stores.some((s) => s.store_id === storeId)) {
+      if (loadingId) return
+      setLoadingId(storeId)
+      try {
+        const items = products.map((p) => ({ product_id: p.id, quantity: qtyOf[p.id] ?? 1 }))
+        const { stores: found } = await basketAtStore(storeId, items, exactOnly)
+        if (!found.length) throw new Error('no lines')
+        // On its own the branch is first of one; its real place is in the ranking.
+        const { rank, pct_above_cheapest } = ranking.find((s) => s.store_id === storeId)
+        setAdded((prev) => [...prev, { ...found[0], rank, pct_above_cheapest }])
+      } catch {
+        setLoadError(true)
+        return
+      } finally {
+        setLoadingId(null)
+      }
+    }
     setPicked(storeId)
     setShowDetail(true)
     requestAnimationFrame(() => {
@@ -549,7 +631,15 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
         </div>
       )}
 
-      <StoreRanking stores={stores} winnerStoreId={winner_store_id} onSelect={openAt} />
+      <ExactOnly checked={exactOnly} onChange={onExactOnly} />
+
+      {loadError && (
+        <p role="alert" className="rounded-[var(--radius-card)] border border-alert/30 bg-alert-soft p-4 text-sm text-alert">
+          המחירים של הסניף לא נטענו. נסו שוב בעוד רגע.
+        </p>
+      )}
+
+      <StoreRanking rows={ranking} winnerStoreId={winner_store_id} onSelect={openAt} loadingId={loadingId} />
 
       {extras}
 
@@ -557,7 +647,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
         ref={detailRef}
         tabIndex={-1}
         id="comparison-detail"
-        aria-label="מחיר כל מוצר בכל סניף"
+        aria-label={detailTitle}
         className="scroll-mt-24"
       >
         <h3>
@@ -568,7 +658,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
           onClick={() => setShowDetail((v) => !v)}
           className="flex w-full items-center justify-between rounded-[var(--radius-card)] border border-line bg-white px-4 py-3 text-right font-semibold transition-colors hover:bg-wash"
         >
-          מחיר כל מוצר בכל סניף
+          {detailTitle}
           <ChevronDown
             size={18}
             aria-hidden="true"
@@ -579,12 +669,19 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
 
         {showDetail && (
           <div id="comparison-detail-body" className="mt-3 space-y-3">
+            {selected && (
+              <p className="text-[0.8125rem] text-mute">
+                מוצגים הסניפים הזולים של הרשתות, עד 10 סניפים. לחיצה על סניף אחר בדירוג מוסיפה אותו לכאן.
+              </p>
+            )}
             {isDesktop ? (
               <ComparisonMatrix
                 products={products}
                 stores={stores}
                 winnerStoreId={winner_store_id}
                 qtyOf={qtyOf}
+                picked={picked}
+                completeCount={completeCount}
               />
             ) : (
               <MobileComparison
@@ -594,6 +691,7 @@ export default function ComparisonTable({ result, nationalAverage = null, extras
                 qtyOf={qtyOf}
                 picked={picked}
                 onPick={setPicked}
+                completeCount={completeCount}
               />
             )}
 

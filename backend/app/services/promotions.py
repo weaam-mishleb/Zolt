@@ -649,7 +649,7 @@ def _list_promotions(
 
 def _rerank(result: dict, limit: int | None) -> None:
     """Re-apply the ranking rules against post-promotion totals."""
-    from .comparison import _select_branches   # local import avoids a cycle
+    from .comparison import _select_branches, ranking_rows   # local import avoids a cycle
 
     stores = result["stores"]
     complete = [s for s in stores if s["is_complete"]]
@@ -674,6 +674,7 @@ def _rerank(result: dict, limit: int | None) -> None:
     result["complete_store_count"] = len(complete)
     result["store_count"] = len(ordered)
     result["shown_store_count"] = len(shown)
+    result["ranking"] = ranking_rows(ordered)
     result["stores"] = shown
     _ensure_item_fields(shown)
 

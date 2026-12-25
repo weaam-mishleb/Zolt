@@ -15,7 +15,7 @@ def test_a_chain_never_stamped_keeps_all_its_branches():
 
 
 def test_comparison_and_city_list_use_the_rule():
-    for fn in (comparison._branches, comparison._item_prices, search.list_cities):
+    for fn in (comparison._branches, comparison._item_prices, comparison._coverage, search.list_cities):
         src = inspect.getsource(fn)
         assert "LIVE_STORES_JOIN" in src and "LIVE_STORES_WHERE" in src
 

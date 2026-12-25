@@ -3,6 +3,7 @@ import { ArrowRight, Check, Minus, Plus, Search, ShoppingBasket, X } from 'lucid
 import { basketAtStore, getStore, searchStoreProducts } from '../api'
 import ChainLogo from '../components/ChainLogo.jsx'
 import Price, { ils } from '../components/Price.jsx'
+import MatchNote from '../components/MatchNote.jsx'
 import ProductImage from '../components/ProductImage.jsx'
 import { QuantityInput } from '../components/BasketSidebar.jsx'
 import { BottomSheet } from '../components/MobileBasketBar.jsx'
@@ -338,7 +339,10 @@ function StoreBasket({ store, basket, priced, pricing, priceError, onInc, onDec,
               return (
                 <li key={product.id} className="py-2.5">
                   <div className="flex items-start gap-2">
-                    <span className={`min-w-0 flex-1 break-words text-sm leading-snug ${absent ? 'text-mute' : ''}`}>{product.name}</span>
+                    <span className={`min-w-0 flex-1 break-words text-sm leading-snug ${absent ? 'text-mute' : ''}`}>
+                      {product.name}
+                      <MatchNote item={line} className="mt-0.5" />
+                    </span>
                     <span className="shrink-0 text-left text-sm">
                       {absent ? (
                         <span className="text-xs font-semibold text-alert">לא נמכר כאן</span>

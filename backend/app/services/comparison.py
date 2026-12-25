@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import bindparam, text
@@ -53,10 +54,14 @@ _product_cache = TTLCache(maxsize=3_000, ttl=6 * 3_600)  # id → (its row, its 
 _branch_cache = TTLCache(maxsize=300, ttl=600)         # city or branch → branches
 _price_cache = TTLCache(maxsize=3_000, ttl=600)        # (city or branch, id) → prices
 _coverage_cache = TTLCache(maxsize=4_000, ttl=600)     # id → chain, sum, count
+_name_cache = TTLCache(maxsize=5_000, ttl=6 * 3_600)   # id → name
+
+# How the product priced at a branch relates to the one in the basket, by tier.
+_MATCH = {1: "exact", 2: "same_name", 3: "similar"}
 
 
 def clear_caches() -> None:
-    for cache in (_product_cache, _branch_cache, _price_cache, _coverage_cache):
+    for cache in (_product_cache, _branch_cache, _price_cache, _coverage_cache, _name_cache):
         cache.clear()
 
 
@@ -342,10 +347,36 @@ def _select_branches(ordered: list[dict], limit: int) -> list[dict]:
     return chosen
 
 
+_RANKING_FIELDS = (
+    "store_id", "chain_id", "chain_name", "store_name", "address", "city", "total",
+    "missing_count", "is_complete", "rank", "pct_above_cheapest",
+)
+
+
+def ranking_rows(ordered: list[dict]) -> list[dict]:
+    """Every branch in its true place, without its lines.
+
+    `stores` holds a mix of chains, so a place counted off that list is wrong:
+    the seventh branch in it can be the 58th in the city.
+    """
+    return [
+        {field: s.get(field) for field in _RANKING_FIELDS}
+        | {
+            "prices_loaded_at": s.get("prices_loaded_at"),
+            "similar_count": sum(i.get("match") == "similar" for i in s["items"]),
+        }
+        for s in ordered
+    ]
+
+
 def basket_summary(db: Session, items: list) -> dict:
     """FR-3.6 — lightweight basket summary for the sidebar: estimated cost
     (average price of each item across every branch carrying it, × quantity)
     and per-chain coverage.
+
+    The averages are shelf prices, BEFORE promotions, so they compare with a
+    branch's `base_total` and never with its `total`. With `priced_count` below
+    `item_count` the estimate lacks a product and compares with neither.
 
     Uses the cheap same-name tier only — deliberately NOT the full tiered
     comparison — so coverage may under-count fuzzy-only matches but never
@@ -356,23 +387,24 @@ def basket_summary(db: Session, items: list) -> dict:
         qty[it.product_id] = qty.get(it.product_id, Decimal("0")) + Decimal(str(it.quantity))
     ids = list(qty)
     if not ids:
-        return {"item_count": 0, "estimated_total": None, "chains": []}
+        return {"item_count": 0, "priced_count": 0, "estimated_total": None, "chains": []}
 
     coverage = _coverage(db, ids)
     est = Decimal("0")
-    priced = False
+    priced = 0
     items_covered: dict[str, int] = {}
     for rid in ids:
         chains = coverage[rid]
         count = sum(n for _, _, n in chains)
         if count:
-            priced = True
+            priced += 1
             est += sum((total for _, total, _ in chains), Decimal("0")) / count * qty[rid]
         for chain_name, _, _ in chains:
             items_covered[chain_name] = items_covered.get(chain_name, 0) + 1
 
     return {
         "item_count": len(ids),
+        "priced_count": priced,
         "estimated_total": _money(est) if priced else None,
         "chains": [
             {"chain_name": c, "items_covered": items_covered[c]}
@@ -388,13 +420,16 @@ def _coverage(db: Session, ids: list[int]) -> dict[int, list[tuple[str, Decimal,
     if missing:
         rows = db.execute(
             text(
-                """
+                f"""
                 SELECT rep.id, s.chain_name, SUM(pr.price), COUNT(pr.price)
                 FROM products rep
                 JOIN products p2 ON p2.name_norm = rep.name_norm
                 JOIN prices pr ON pr.product_id = p2.id
                 JOIN stores s ON s.id = pr.store_id
+                {LIVE_STORES_JOIN}
                 WHERE rep.id IN :ids
+                  AND pr.price > 0
+                  AND {LIVE_STORES_WHERE}
                 GROUP BY rep.id, s.chain_name
                 """
             ).bindparams(bindparam("ids", expanding=True)),
@@ -457,7 +492,8 @@ def build_comparison(
     """Pure ranking logic (no DB) — unit-testable.
 
     `price_rows` are dict rows with: store_id, chain_id, chain_name, store_name,
-    address, city, product_id, price (Decimal). Results are capped to `limit`
+    address, city, product_id, price (Decimal), and optionally `match` and
+    `matched_product_id`, which say what was priced. Results are capped to `limit`
     branches (cheapest-first, with a mix of chains).
     """
     # group prices by store; guard against accidental duplicates (keep cheapest)
@@ -473,16 +509,17 @@ def build_comparison(
                 "store_name": r["store_name"],
                 "address": r["address"],
                 "city": r["city"],
+                "prices_loaded_at": r.get("prices_loaded_at"),
                 "prices": {},
             }
         pid = r["product_id"]
         price = r["price"]
-        if price is not None and (acc["prices"].get(pid) is None or price < acc["prices"][pid]):
-            acc["prices"][pid] = price
+        if price is not None and (pid not in acc["prices"] or price < acc["prices"][pid][0]):
+            acc["prices"][pid] = (price, r.get("match", "exact"), r.get("matched_product_id", pid))
 
     # Most branches of a chain charge the same, so a line is worked out once per
-    # (product, price) and copied for each branch that charges it.
-    lines: dict[tuple[int, Decimal], tuple[Decimal, dict]] = {}
+    # (product, what was priced) and copied for each branch that charges it.
+    lines: dict[tuple, tuple[Decimal, dict]] = {}
     result_stores: list[dict] = []
     for acc in stores.values():
         items_out = []
@@ -490,8 +527,8 @@ def build_comparison(
         missing: list[int] = []
         for pid in pids:
             qty = qty_by_pid[pid]
-            price = acc["prices"].get(pid)
-            if price is None:
+            priced = acc["prices"].get(pid)
+            if priced is None:
                 missing.append(pid)
                 items_out.append(
                     {
@@ -503,10 +540,11 @@ def build_comparison(
                     }
                 )
             else:
-                known = lines.get((pid, price))
+                known = lines.get((pid, priced))
                 if known is None:
+                    price, match, matched_id = priced
                     line = price * qty
-                    known = lines[pid, price] = (
+                    known = lines[pid, priced] = (
                         line,
                         {
                             "product_id": pid,
@@ -514,6 +552,8 @@ def build_comparison(
                             "unit_price": _money(price),
                             "line_total": _money(line),
                             "found": True,
+                            "match": match,
+                            "matched_product_id": matched_id,
                         },
                     )
                 total += known[0]
@@ -526,6 +566,7 @@ def build_comparison(
                 "store_name": acc["store_name"],
                 "address": acc["address"],
                 "city": acc["city"],
+                "prices_loaded_at": acc["prices_loaded_at"],
                 "total": _money(total),
                 "found_count": len(pids) - len(missing),
                 "missing_count": len(missing),
@@ -574,6 +615,7 @@ def build_comparison(
         "shown_store_count": len(shown),      # branches actually returned (≤ limit)
         "winner_store_id": winner_id,
         "message": None if shown else "No stores in this city",
+        "ranking": ranking_rows(ordered),
         "stores": shown,
     }
 
@@ -619,7 +661,7 @@ def _branches(db: Session, city: str, store_id: int | None) -> dict[int, dict]:
             text(
                 f"""
                 SELECT s.id AS store_id, s.chain_id, s.chain_name, s.store_name,
-                       s.address, s.city
+                       s.address, s.city, s.last_seen_at
                 FROM stores s
                 {LIVE_STORES_JOIN}
                 WHERE {"s.id = :sid" if store_id is not None else "s.city = :city"}
@@ -629,7 +671,12 @@ def _branches(db: Session, city: str, store_id: int | None) -> dict[int, dict]:
             ),
             {"sid": store_id} if store_id is not None else {"city": city},
         ).mappings().all()
-        branches = {r["store_id"]: dict(r) for r in rows}
+        branches = {}
+        for r in rows:
+            branch = dict(r)
+            seen = branch.pop("last_seen_at", None)     # the database keeps UTC, unmarked
+            branch["prices_loaded_at"] = seen.replace(tzinfo=timezone.utc) if seen else None
+            branches[branch["store_id"]] = branch
         if branches:
             _branch_cache.set(scope, branches)
     return branches
@@ -637,8 +684,8 @@ def _branches(db: Session, city: str, store_id: int | None) -> dict[int, dict]:
 
 def _item_prices(
     db: Session, city: str, store_id: int | None, tiers_of: dict[int, dict[int, int]]
-) -> dict[int, dict[int, Decimal]]:
-    """{basket product id: {store id: price}}.
+) -> dict[int, dict[int, tuple[int, Decimal, int]]]:
+    """{basket product id: {store id: (match tier, price, id of the product priced)}}.
 
     At each branch the best available tier wins, then the cheapest price in it.
     """
@@ -679,23 +726,48 @@ def _item_prices(
     for rid in missing:
         for pid, tier in tiers_of[rid].items():
             wanted.setdefault(pid, []).append((rid, tier))
-    best: dict[int, dict[int, tuple[int, Decimal]]] = {rid: {} for rid in missing}
+    best: dict[int, dict[int, tuple[int, Decimal, int]]] = {rid: {} for rid in missing}
     for pid, price_by_store in rows:
         prices = [(int(sid), Decimal(p)) for sid, p in json.loads(price_by_store).items()]
         for rid, tier in wanted[pid]:
             line = best[rid]
             for sid, price in prices:
                 current = line.get(sid)
-                if current is None or (tier, price) < current:
-                    line[sid] = (tier, price)
+                if current is None or (tier, price, pid) < current:
+                    line[sid] = (tier, price, pid)
     for rid in missing:
-        found[rid] = {sid: price for sid, (_, price) in best[rid].items()}
+        found[rid] = best[rid]
         _price_cache.set((scope, rid), found[rid])
     return found
 
 
+def _name_matches(db: Session, stores: list[dict]) -> None:
+    """Put the name of what was priced on each line that is only a similar product."""
+    lines = [i for s in stores for i in s["items"] if i.get("match") == "similar"]
+    names = {pid: _name_cache.get(pid) for pid in {i["matched_product_id"] for i in lines}}
+    missing = [pid for pid, name in names.items() if name is None]
+    if missing:
+        rows = db.execute(
+            text("SELECT id, name FROM products WHERE id IN :ids").bindparams(
+                bindparam("ids", expanding=True)
+            ),
+            {"ids": missing},
+        ).mappings().all()
+        for r in rows:
+            names[r["id"]] = (r["name"] or "").strip()
+            _name_cache.set(r["id"], names[r["id"]])
+    for item in lines:
+        item["matched_name"] = names[item["matched_product_id"]] or None
+
+
 def compare_basket(
-    db: Session, city: str, items: list, *, store_id: int | None = None, limit: int | None = 10
+    db: Session,
+    city: str,
+    items: list,
+    *,
+    store_id: int | None = None,
+    limit: int | None = 10,
+    exact_only: bool = False,
 ) -> dict:
     """Compare a basket with tiered product matching (per store, per item):
 
@@ -707,7 +779,9 @@ def compare_basket(
 
     For each (store, item) we take the BEST available tier and the cheapest price
     within it — an exact/name match is never overridden by a cheaper-but-wrong
-    fuzzy match. The response shape (one representative id per item) is unchanged.
+    fuzzy match. Each line says which tier it was (`match`), and `ranking` holds
+    every branch in its true place. With `exact_only` only tier 1 counts: the very
+    same barcode, so a branch that sells the item under another one lacks it.
 
     With `store_id` the same matching runs for that one branch only (the
     "my branch" view), whatever its city: the result holds that branch alone,
@@ -723,6 +797,7 @@ def compare_basket(
         "shown_store_count": 0,
         "winner_store_id": None,
         "message": "No stores in this city",
+        "ranking": [],
         "stores": [],
     }
 
@@ -762,10 +837,12 @@ def compare_basket(
     branches = _branches(db, city, store_id)
     prices = _item_prices(db, city, store_id, {rid: products[rid][1] for rid in repr_ids})
     chosen = [
-        {**branch, "product_id": rid, "price": prices[rid][sid]}
+        {**branch, "product_id": rid, "price": price, "match": _MATCH[tier], "matched_product_id": pid}
         for sid, branch in branches.items()
         for rid in repr_ids
         if sid in prices[rid]
+        for tier, price, pid in (prices[rid][sid],)
+        if tier == 1 or not exact_only
     ]
 
     # Rank on base prices WITHOUT capping, then let the promotion layer reprice
@@ -775,4 +852,6 @@ def compare_basket(
 
     from .promotions import apply_promotions   # local import avoids a cycle
 
-    return apply_promotions(db, result, limit=limit, branch_ids=list(branches))
+    result = apply_promotions(db, result, limit=limit, branch_ids=list(branches))
+    _name_matches(db, result["stores"])
+    return result

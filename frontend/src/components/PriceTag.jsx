@@ -8,11 +8,14 @@ import ChainLogo from './ChainLogo.jsx'
  * The winning basket, set as a shelf tag — the one loud element on the page.
  *
  * The fine print answers the two questions a shopper asks next: how much does
- * this save me compared with the next branch, and compared with the country.
+ * this save me compared with the next chain, and compared with the country.
+ *
+ * The national average is of shelf prices, so it is set against this basket
+ * BEFORE its promotions; against the final total it would count them as savings.
  */
 export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAverage }) {
   const vsRunnerUp = runnerUp ? runnerUp.total - winner.total : 0
-  const vsNational = nationalAverage != null ? nationalAverage - winner.total : 0
+  const vsNational = nationalAverage != null ? nationalAverage - (winner.base_total ?? winner.total) : 0
 
   return (
     <section
@@ -47,12 +50,13 @@ export default function PriceTag({ winner, runnerUp, city, itemCount, nationalAv
       <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-3.5 pt-2.5 text-[0.8125rem] font-medium sm:px-5">
         {vsRunnerUp > 0.005 && (
           <li>
-            <strong className="num font-bold">{ils.format(vsRunnerUp)}</strong> פחות מ{chainName(runnerUp.chain_id, runnerUp.chain_name)}
+            <strong className="num font-bold">{ils.format(vsRunnerUp)}</strong> פחות מהסניף הזול של{' '}
+            {chainName(runnerUp.chain_id, runnerUp.chain_name)}
           </li>
         )}
         {vsNational > 0.005 && (
           <li>
-            <strong className="num font-bold">{ils.format(vsNational)}</strong> פחות מהממוצע הארצי
+            <strong className="num font-bold">{ils.format(vsNational)}</strong> פחות מהממוצע הארצי, לפני מבצעים (אומדן)
           </li>
         )}
         {winner.total_savings > 0 && (

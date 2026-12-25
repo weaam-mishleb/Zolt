@@ -77,6 +77,7 @@ export default function App() {
   const dataClosed = useSyncExternalStore(dataStatus.subscribe, dataStatus.isClosed)
   const [comparing, setComparing] = useState(false)
   const [compareError, setCompareError] = useState('')
+  const [exactOnly, setExactOnly] = useState(false)
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(basket))
@@ -361,6 +362,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recompare, basket])
 
+  function compareExactOnly(on) {
+    setExactOnly(on)
+    setRecompare(true)
+  }
+
   // The example is offered only while the basket is empty, so nothing is lost.
   function tryExample({ city: exampleCity, products }) {
     setBasket(products.map((product) => ({ product, quantity: 1 })))
@@ -396,7 +402,7 @@ export default function App() {
       basketSummary(items)
         .then((s) => current() && setSummary(s))
         .catch(() => current() && setSummary(null))
-      const result = await compareBasket(city, items)
+      const result = await compareBasket(city, items, exactOnly)
       if (current()) {
         setComparison(result)
         const best = result.stores.find((s) => s.store_id === result.winner_store_id)
@@ -541,7 +547,10 @@ export default function App() {
           {comparison && !comparing && (
             <ComparisonTable
               result={comparison}
-              nationalAverage={summary?.estimated_total ?? null}
+              // With a product missing from the average, the two are not comparable.
+              nationalAverage={summary && summary.priced_count === summary.item_count ? summary.estimated_total : null}
+              exactOnly={exactOnly}
+              onExactOnly={compareExactOnly}
               extras={
                 <Substitutes
                   city={comparison.city}

@@ -20,6 +20,7 @@ import PromotionBadge, { promoLabel } from './PromotionBadge.jsx'
 
 import { ils } from '../Price.jsx'
 import ChainLogo from '../ChainLogo.jsx'
+import MatchNote from '../MatchNote.jsx'
 
 /** Original price struck through + the price actually paid. */
 export function PriceWithDiscount({ original, final, className = '' }) {
@@ -72,6 +73,7 @@ export function CartLineRow({ item }) {
             <PromotionBadge promo={item.applied_promotion} size="xs" />
           )}
         </div>
+        <MatchNote item={item} className="mt-0.5" />
         {item.applied_promotion?.description && (
           <p className="mt-0.5 break-words text-[0.6875rem] text-mute">
             {item.applied_promotion.description}

@@ -86,6 +86,7 @@ class BasketCompareRequest(BaseModel):
     # min_length intentionally omitted — empty baskets are rejected in the router
     # with HTTP 400 "Basket cannot be empty".
     items: list[BasketItemIn] = Field(default_factory=list, description="Basket lines")
+    exact_only: bool = Field(False, description="Only the very same barcode counts as the product")
 
 
 class BasketSubstitutesRequest(BasketCompareRequest):
@@ -99,6 +100,7 @@ class BasketSubstitutesRequest(BasketCompareRequest):
 class BasketAtStoreRequest(BaseModel):
     store_id: int = Field(..., description="The branch to price the basket at")
     items: list[BasketItemIn] = Field(default_factory=list, description="Basket lines")
+    exact_only: bool = Field(False, description="Only the very same barcode counts as the product")
 
 
 class BasketSummaryRequest(BaseModel):
@@ -112,7 +114,9 @@ class BasketSummaryChain(BaseModel):
 
 class BasketSummaryResponse(BaseModel):
     item_count: int
-    estimated_total: float | None = None  # Σ(avg price across branches × qty) — FR-3.6
+    priced_count: int = 0                 # items the estimate includes
+    # Σ(avg price across branches × qty) — FR-3.6. Before promotions.
+    estimated_total: float | None = None
     chains: list[BasketSummaryChain] = []
 
 
@@ -207,6 +211,10 @@ class StoreItemPrice(BaseModel):
     # deliberately ignores because not every shopper can use them.
     promotions: list[ListedPromotion] = []
     found: bool
+    # What was priced: "exact" (the same barcode), "same_name" (the same name under
+    # another barcode) or "similar" (`matched_name`). None when not found.
+    match: str | None = None
+    matched_name: str | None = None
 
 
 class StoreComparison(BaseModel):
@@ -225,8 +233,27 @@ class StoreComparison(BaseModel):
     missing_product_ids: list[int]
     is_complete: bool                    # carries every requested product
     rank: int | None = None              # 1 = cheapest complete store; None if incomplete
+    prices_loaded_at: datetime | None = None  # when the chain's file was last read
     pct_above_cheapest: float | None = None  # % gap vs the cheapest complete basket (FR-4.2)
     items: list[StoreItemPrice]
+
+
+class RankedBranch(BaseModel):
+    """One branch of the full ranking, without its lines."""
+
+    store_id: int
+    chain_id: str
+    chain_name: str
+    store_name: str | None = None
+    address: str | None = None
+    city: str | None = None
+    total: float
+    missing_count: int
+    is_complete: bool
+    rank: int | None = None              # its true place among ALL complete branches
+    pct_above_cheapest: float | None = None
+    prices_loaded_at: datetime | None = None
+    similar_count: int = 0               # lines priced by a similar product
 
 
 class BasketCompareResponse(BaseModel):
@@ -239,7 +266,8 @@ class BasketCompareResponse(BaseModel):
     winner_store_id: int | None = None
     message: str | None = None        # e.g. "No stores in this city" when empty
     promotions_applied: bool = False   # did any branch get a discount?
-    stores: list[StoreComparison]
+    ranking: list[RankedBranch] = []   # every branch: complete by price, then partial
+    stores: list[StoreComparison]      # the branches shown in detail, a mix of chains
 
 
 # ── Admin auth ───────────────────────────────────────────────────

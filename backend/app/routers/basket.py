@@ -47,7 +47,7 @@ def compare(req: BasketCompareRequest, db: Session = Depends(get_db)):
     are returned with their missing items marked but without a rank.
     """
     _validate_items(req.items)
-    return comparison.compare_basket(db, req.city, req.items)
+    return comparison.compare_basket(db, req.city, req.items, exact_only=req.exact_only)
 
 
 @router.post(
@@ -97,4 +97,6 @@ def basket_at_store(req: BasketAtStoreRequest, db: Session = Depends(get_db)):
     store = chains.get_store(db, req.store_id)
     if store is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found")
-    return comparison.compare_basket(db, store["city"] or "", req.items, store_id=req.store_id)
+    return comparison.compare_basket(
+        db, store["city"] or "", req.items, store_id=req.store_id, exact_only=req.exact_only
+    )

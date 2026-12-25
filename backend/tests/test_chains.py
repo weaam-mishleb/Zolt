@@ -99,15 +99,19 @@ def test_basket_at_store_prices_that_branch(monkeypatch):
     seen = {}
     monkeypatch.setattr(C, "get_store", lambda db, sid: BRANCH)
 
-    def fake(db, city, items, store_id=None):
-        seen.update(city=city, store_id=store_id)
+    def fake(db, city, items, store_id=None, exact_only=False):
+        seen.update(city=city, store_id=store_id, exact_only=exact_only)
         return {"city": city, "requested_product_ids": [1], "products": [], "store_count": 0,
                 "complete_store_count": 0, "stores": []}
 
     monkeypatch.setattr(comparison, "compare_basket", fake)
     r = client.post("/basket/store", json={"store_id": 827, "items": [{"product_id": 1, "quantity": 2}]})
     assert r.status_code == 200
-    assert seen == {"city": "אריאל", "store_id": 827}
+    assert seen == {"city": "אריאל", "store_id": 827, "exact_only": False}
+    for path, scope in (("/basket/store", {"store_id": 827}), ("/basket/compare", {"city": "אריאל"})):
+        body = {**scope, "items": [{"product_id": 1, "quantity": 2}], "exact_only": True}
+        assert client.post(path, json=body).status_code == 200
+        assert seen["exact_only"] is True
 
 
 # ── compare_basket(store_id=…) ───────────────────────────────────
@@ -205,8 +209,9 @@ def test_an_exact_match_beats_a_cheaper_lookalike_at_every_branch():
 
     tiers = {1: {1: 1, 2: 2, 3: 2}, 3: {3: 1}}       # product 3 serves two basket lines
     prices = comparison._item_prices(_Prices(), "אריאל", None, tiers)
-    assert prices[1] == {10: Decimal("9.90"), 11: Decimal("6.10"), 12: Decimal("1.00")}
-    assert prices[3] == {11: Decimal("6.10"), 12: Decimal("1.00")}
+    # (tier, price, the product that was priced)
+    assert prices[1] == {10: (1, Decimal("9.90"), 1), 11: (2, Decimal("6.10"), 3), 12: (2, Decimal("1.00"), 3)}
+    assert prices[3] == {11: (1, Decimal("6.10"), 3), 12: (1, Decimal("1.00"), 3)}
 
 
 def test_the_whole_basket_is_matched_in_one_pass(monkeypatch):
@@ -290,6 +295,7 @@ def test_summary_averages_over_all_chains_and_counts_covered_items():
         out = comparison.basket_summary(db, basket)
         assert out == {
             "item_count": 2,
+            "priced_count": 2,
             "estimated_total": 25.0,                 # 40/4 x 2 + 5
             "chains": [{"chain_name": "yellow", "items_covered": 1},
                        {"chain_name": "ויקטורי", "items_covered": 2}],

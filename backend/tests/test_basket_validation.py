@@ -40,7 +40,7 @@ def test_summary_rejects_negative_quantity():
 def test_summary_empty_basket_is_empty_not_error():
     r = client.post("/basket/summary", json={"items": []})
     assert r.status_code == 200
-    assert r.json() == {"item_count": 0, "estimated_total": None, "chains": []}
+    assert r.json() == {"item_count": 0, "priced_count": 0, "estimated_total": None, "chains": []}
 
 
 def test_compare_still_rejects_empty_basket():
